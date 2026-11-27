@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 import 'package:server_core/server_core.dart';
 
+import '../../../aimflix/aimflix_config.dart'; // aimflix
+import '../../../aimflix/aimflix_server_start.dart'; // aimflix
 import '../../../auth/models/server.dart';
 import '../../../auth/models/server_addition_state.dart';
 import '../../../auth/models/user.dart';
@@ -500,6 +502,16 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
     }
   }
 
+  // aimflix: fester Server; erneut versuchen, wenn er beim Start nicht
+  // erreichbar war.
+  Future<void> _aimflixErneutVerbinden() async {
+    setState(() => _isConnecting = true);
+    final id = await aimflixEnsureServer(_serverRepo);
+    if (!mounted) return;
+    setState(() => _isConnecting = false);
+    if (id != null) context.go('${Destinations.server}?serverId=$id');
+  }
+
   Widget _buildFooterActionButton({
     required VoidCallback? onPressed,
     required Widget icon,
@@ -576,6 +588,8 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
               ),
             const SizedBox(height: 20),
           ],
+          // aimflix: keine gefundenen fremden Server zeigen.
+          if (!kAimflix) ...[
           Text(
             l10n.discoveredServers,
             style: Theme.of(
@@ -617,6 +631,7 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
                 ),
               ),
             ),
+          ], // aimflix
           if (_errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -641,7 +656,19 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
                 );
               }
 
-              if (!_isWebPluginMode) {
+              // aimflix: statt "Server hinzufuegen" nur erneut mit dem
+              // festen Server verbinden.
+              if (kAimflix && servers.isEmpty) {
+                actions.add(
+                  _buildFooterActionButton(
+                    onPressed: _isConnecting ? null : _aimflixErneutVerbinden,
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: 'Erneut verbinden',
+                  ),
+                );
+              }
+
+              if (!_isWebPluginMode && !kAimflix) {
                 actions.add(
                   AddServerButton(
                     onPressed: _isConnecting ? null : _showAddServerDialog,

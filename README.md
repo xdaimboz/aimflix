@@ -1,3 +1,23 @@
+# aimflix
+
+aimflix ist eine Android-TV-App für einen privaten Jellyfin-Server. Sie
+basiert auf [Moonfin](https://github.com/Moonfin-Client/Moonfin-Core)
+(Moonfin-Client, GPL-3.0) und steht wie Moonfin unter der GNU General Public
+License v3.0, siehe [LICENSE](LICENSE). Der vollständige Quellcode dieser
+Fassung ist dieses Repository.
+
+Unterschiede zu Moonfin: eigener Name und eigenes Erscheinungsbild, fester
+Server, deutsche Oberfläche, kein Firebase und kein Push. Die aimflix-eigenen
+Teile liegen in `lib/aimflix/` und `test/aimflix/`. Einhängepunkte im
+Moonfin-Code sind mit `// aimflix:` markiert.
+
+aimflix ist kein offizielles Moonfin-Produkt. Dank an das Moonfin-Team für
+die Vorlage.
+
+---
+
+*Ab hier folgt die unveränderte README von Moonfin.*
+
 <h1 align="center">Moonfin</h1>
 <h3 align="center">Premium Jellyfin, Emby, Plex & Silo client for mobile, tablet, desktop, TV, and web</h3>
 

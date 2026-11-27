@@ -6,6 +6,8 @@ import 'package:moonfin_design/moonfin_design.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:server_core/server_core.dart';
 
+import '../../../aimflix/aimflix_config.dart'; // aimflix
+import '../../../aimflix/aimflix_server_start.dart'; // aimflix
 import '../../../auth/repositories/server_repository.dart';
 import '../../../auth/repositories/session_repository.dart';
 import '../../../auth/store/authentication_preferences.dart';
@@ -164,6 +166,17 @@ class _StartupScreenState extends State<StartupScreen>
       await _waitForNetworkSettle();
       if (mounted) context.go(Destinations.home);
     } else {
+      // aimflix: fester Server statt Server-Auswahl, direkt zur Anmeldung.
+      if (kAimflix) {
+        final aimflixId = await aimflixEnsureServer(serverRepo);
+        if (!mounted) return;
+        context.go(
+          aimflixId != null
+              ? '${Destinations.server}?serverId=$aimflixId'
+              : Destinations.serverSelect,
+        );
+        return;
+      }
       if (mounted) {
         if (targetServerId != null && targetServerId.isNotEmpty) {
           // A previously-used server is known — go straight to user selection
