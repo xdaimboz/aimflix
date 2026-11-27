@@ -6,6 +6,7 @@ import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:playback_core/playback_core.dart';
 import 'package:server_core/server_core.dart';
 
+import '../../aimflix/aimflix_config.dart'; // aimflix
 import '../../auth/models/user.dart';
 import '../../auth/repositories/session_repository.dart';
 import '../../auth/repositories/user_repository.dart';
@@ -234,7 +235,11 @@ void registerAppModule() {
     dispose: (service) => service.dispose(),
   );
   _getIt.registerLazySingleton(
-    () => PluginSyncService(_getIt<UserPreferences>(), _getIt()),
+    () => PluginSyncService(
+      _getIt<UserPreferences>(),
+      _getIt(),
+      settingsSyncAllowed: !kAimflix, // aimflix: kein Moonbase-Abgleich
+    ),
   );
   _getIt.registerLazySingleton(
     () => AchievementsService(),

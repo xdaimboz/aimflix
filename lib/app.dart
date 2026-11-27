@@ -15,6 +15,7 @@ import 'package:go_router/go_router.dart';
 import 'package:playback_core/playback_core.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'aimflix/aimflix_config.dart'; // aimflix
 import 'auth/repositories/session_repository.dart';
 import 'data/models/achievement_models.dart';
 import 'data/models/aggregated_item.dart';
@@ -212,6 +213,7 @@ class _MoonfinAppState extends State<MoonfinApp> {
   }
 
   Locale? _resolveLocale() {
+    if (kAimflix) return aimflixLocale; // aimflix: immer Deutsch
     final override = _prefs.get(UserPreferences.languageOverride);
     if (override == 'system') {
       return null;

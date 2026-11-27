@@ -222,8 +222,16 @@ class PluginSyncService extends ChangeNotifier {
   /// Set while sign-in is still working out what the server holds.
   bool _readingProfileOnSignIn = false;
 
-  PluginSyncService(this._prefs, this._store, {@visibleForTesting Dio? dio})
-    : _dio = dio ?? Dio(pluginRequestOptions()) {
+  /// aimflix: false = keine Einstellungen mit Moonbase abgleichen (weder
+  /// holen noch hochladen). Erreichbarkeit, Seerr und Push-Wege bleiben.
+  final bool settingsSyncAllowed;
+
+  PluginSyncService(
+    this._prefs,
+    this._store, {
+    @visibleForTesting Dio? dio,
+    this.settingsSyncAllowed = true, // aimflix
+  }) : _dio = dio ?? Dio(pluginRequestOptions()) {
     // An injected Dio brings its own adapter, so only the one built here needs
     // the server interceptors.
     if (dio == null) {
@@ -595,6 +603,15 @@ class PluginSyncService extends ChangeNotifier {
           UserPreferences.pluginSyncInitializedForServer(
             _serverSyncKey(client, serverId: serverId),
           );
+      // aimflix: keine Einstellungen von Moonbase holen, keinen Abgleich
+      // einschalten; wie ohne Plugin die lokalen Startseiten-Reihen nutzen.
+      if (!settingsSyncAllowed) {
+        if (!_prefs.get(syncInitializedPref)) {
+          await _prefs.set(syncInitializedPref, true);
+          await _applyFallbackHomeRows();
+        }
+        return;
+      }
       if (_prefs.get(syncInitializedPref)) {
         if (_prefs.get(UserPreferences.pluginSyncEnabled) &&
             availability == _PluginAvailabilityStatus.available) {
@@ -970,6 +987,7 @@ class PluginSyncService extends ChangeNotifier {
     required String profile,
     bool force = false,
   }) async {
+    if (!settingsSyncAllowed) return; // aimflix: nie hochladen
     if (!_pluginAvailable) return;
     if (!_prefs.get(UserPreferences.pluginSyncEnabled)) return;
 
@@ -1261,6 +1279,7 @@ class PluginSyncService extends ChangeNotifier {
     MediaServerClient client, {
     required String profile,
   }) async {
+    if (!settingsSyncAllowed) return false; // aimflix: nie holen
     try {
       if (!supportedProfiles.contains(profile)) return false;
       if (!_pluginAvailable) return false;
@@ -1288,6 +1307,7 @@ class PluginSyncService extends ChangeNotifier {
     MediaServerClient client, {
     required String profile,
   }) async {
+    if (!settingsSyncAllowed) return false; // aimflix: Server-Profil nie anfassen
     if (!_pluginAvailable) return false;
     if (!_prefs.get(UserPreferences.pluginSyncEnabled)) return false;
     if (!supportedProfiles.contains(profile)) return false;
