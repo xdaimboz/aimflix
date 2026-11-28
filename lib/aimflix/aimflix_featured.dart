@@ -1,0 +1,89 @@
+import 'package:dio/dio.dart';
+import 'package:server_core/server_core.dart';
+
+class AimflixBannerTitel {
+  final String id;
+  final String name;
+  final bool hasLogo;
+  final bool isFavorite;
+  final bool isPlayed;
+  final String? tagline;
+  final String? fsk;
+  final double? kritik;
+  final double? bewertung;
+  final int? jahr;
+  final int? minuten;
+
+  const AimflixBannerTitel({
+    required this.id,
+    required this.name,
+    this.hasLogo = false,
+    this.isFavorite = false,
+    this.isPlayed = false,
+    this.tagline,
+    this.fsk,
+    this.kritik,
+    this.bewertung,
+    this.jahr,
+    this.minuten,
+  });
+
+  factory AimflixBannerTitel.fromJson(Map<String, dynamic> json) {
+    return AimflixBannerTitel(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      hasLogo: json['hasLogo'] == true,
+      isFavorite: json['isFavorite'] == true,
+      isPlayed: json['isPlayed'] == true,
+      tagline: json['tagline'] as String?,
+      fsk: json['official_rating'] as String?,
+      kritik: (json['critic_rating'] as num?)?.toDouble(),
+      bewertung: (json['community_rating'] as num?)?.toDouble(),
+      jahr: (json['productionYear'] as num?)?.toInt(),
+      minuten: (json['runtimeMinutes'] as num?)?.toInt(),
+    );
+  }
+}
+
+class AimflixBanner {
+  final List<AimflixBannerTitel> titel;
+  final bool autoplay;
+  final Duration intervall;
+
+  const AimflixBanner({
+    required this.titel,
+    required this.autoplay,
+    this.intervall = const Duration(seconds: 8),
+  });
+}
+
+Future<AimflixBanner?> aimflixBannerLaden(
+  MediaServerClient client, {
+  Dio? dio,
+}) async {
+  final http = dio ?? Dio();
+  try {
+    final basis = client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final antwort = await http.get<Map<String, dynamic>>(
+      '$basis/featured/items',
+      options: Options(headers: serverAuthHeaders(client)),
+    );
+    final daten = antwort.data;
+    if (antwort.statusCode != 200 || daten == null) return null;
+    final items = daten['items'];
+    if (items is! List || items.isEmpty) return null;
+    final titel = items.cast<Map<String, dynamic>>().map(AimflixBannerTitel.fromJson);
+    final ms = daten['autoplayInterval'] as int?;
+    return AimflixBanner(
+      titel: titel.toList(growable: false),
+      autoplay: daten['autoplay'] == true,
+      intervall: ms != null && ms > 0
+          ? Duration(milliseconds: ms)
+          : const Duration(seconds: 8),
+    );
+  } catch (_) {
+    return null;
+  } finally {
+    if (dio == null) http.close();
+  }
+}
