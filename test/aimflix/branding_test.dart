@@ -21,15 +21,21 @@ String _sha256(String pfad) =>
     sha256.convert(File(pfad).readAsBytesSync()).toString();
 
 void main() {
-  test('deutsche Texte nennen Moonfin nur in den erlaubten Schluesseln', () {
-    final arb =
-        jsonDecode(File('lib/l10n/app_de.arb').readAsStringSync())
-            as Map<String, dynamic>;
+  test('angezeigte Texte nennen Moonfin nur in den erlaubten Schluesseln', () {
+    // Angezeigt wird der deutsche Text, fehlt er, fuellt gen-l10n den
+    // englischen ein. Darum zaehlt pro Schluessel der Vorlage (app_en.arb)
+    // der deutsche Wert, sonst der englische.
+    Map<String, dynamic> lies(String datei) =>
+        jsonDecode(File(datei).readAsStringSync()) as Map<String, dynamic>;
+    final englisch = lies('lib/l10n/app_en.arb');
+    final deutsch = lies('lib/l10n/app_de.arb');
     final treffer = <String>[
-      for (final eintrag in arb.entries)
+      for (final eintrag in englisch.entries)
         if (!eintrag.key.startsWith('@') &&
             eintrag.value is String &&
-            (eintrag.value as String).toLowerCase().contains('moonfin') &&
+            ((deutsch[eintrag.key] ?? eintrag.value) as String)
+                .toLowerCase()
+                .contains('moonfin') &&
             !allowMoonfin.contains(eintrag.key))
           eintrag.key,
     ];

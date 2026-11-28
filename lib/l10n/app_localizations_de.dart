@@ -637,7 +637,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get keyboardStyleDescription =>
-      'Native uses your TV\'s own keyboard. Classic is the original Moonfin keyboard. Glass is a frosted panel with larger keys. Docked fills the bottom of the screen and shows what you type above the keys.';
+      'Native nutzt die Tastatur deines Fernsehers. Klassisch ist die ursprüngliche Tastatur der App. Glass ist eine milchige Fläche mit größeren Tasten. Angedockt füllt den unteren Bildschirmrand und zeigt über den Tasten, was du tippst.';
 
   @override
   String get keyboardStyleNative => 'Native';
@@ -2484,7 +2484,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get bookReadingUnavailableMessage =>
-      'Open it in Moonfin on a phone, tablet or computer to read it. Audiobooks still play here.';
+      'Öffne es auf einem Handy, Tablet oder Computer, um es zu lesen. Hörbücher laufen auch hier.';
 
   @override
   String formatCannotRenderInApp(String extension) {
@@ -3334,7 +3334,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get loadingAnimationImage => 'Animation';
 
   @override
-  String get loadingAnimationImageMoonfinLogo => 'Moonfin Logo';
+  String get loadingAnimationImageMoonfinLogo => 'aimflix-Logo';
 
   @override
   String get loadingAnimationImageSpinner => 'Rotierender Kreisel';
@@ -5540,11 +5540,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get sleepAfterIdleDescriptionAndroid =>
-      'Close Moonfin after this long without a button press so your TV\'s own screensaver and sleep timer can take over. Anything paused is stopped first, so it keeps its resume point.';
+      'Beendet aimflix nach so langer Zeit ohne Tastendruck, damit Bildschirmschoner und Schlaf-Timer deines Fernsehers übernehmen. Pausierte Wiedergaben werden vorher gestoppt und behalten ihre Fortsetzungsstelle.';
 
   @override
   String get sleepAfterIdleDescriptionAppleTv =>
-      'After this long without a button press, hand the screen back to your Apple TV\'s own screensaver and sleep setting. Moonfin stays open, so you pick up right where you left off.';
+      'Gibt den Bildschirm nach so langer Zeit ohne Tastendruck an Bildschirmschoner und Ruhezustand deines Apple TV zurück. aimflix bleibt geöffnet, du machst genau dort weiter, wo du aufgehört hast.';
 
   @override
   String get maxAgeRating => 'Maximale Altersfreigabe';
@@ -5604,7 +5604,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get screensaverAdditionalComponent => 'Zusätzliche Komponente';
 
   @override
-  String get screensaverComponentMoonfinLogo => 'Moonfin Logo';
+  String get screensaverComponentMoonfinLogo => 'aimflix-Logo';
 
   @override
   String get screensaverComponentRunner => 'Runner';
@@ -13197,7 +13197,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get cadenceTipSlowdownHint =>
-      'Or turn on Smooth 24 fps on a 60 Hz TV in Moonfin under Playback > Quality & Decoding.';
+      'Oder schalte an einem 60-Hz-Fernseher unter Wiedergabe > Quality & Decoding „Smooth 24 fps“ ein.';
 
   @override
   String get useExternalPlayer => 'Verwenden Sie einen externen Player';
@@ -13630,7 +13630,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get watchPartyPasteHint =>
-      'Pasting an invite link here works too. On a phone, the link opens Moonfin straight into the party.';
+      'Du kannst hier auch einen Einladungslink einfügen. Auf dem Handy öffnet der Link die App direkt in der Party.';
 
   @override
   String watchPartyWatchingCount(int count) {
@@ -13686,7 +13686,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get watchPartyInviteHint =>
-      'Paste it in any chat. It opens a page on this server with an Open in Moonfin button.';
+      'Füge ihn in einen beliebigen Chat ein. Er öffnet eine Seite auf diesem Server, über die man der Party beitritt.';
 
   @override
   String get watchPartySendInvite => 'Send the invite';
@@ -16057,11 +16057,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get setupMoonbaseHint =>
-      'A free server plugin that unlocks more of Moonfin';
+      'Ein kostenloses Server-Plugin, das aimflix mehr Funktionen gibt';
 
   @override
   String get setupMoonbaseIntro =>
-      'Moonbase is free and runs on your server. With it, Moonfin gets:';
+      'Moonbase ist kostenlos und läuft auf deinem Server. Damit bekommt aimflix:';
 
   @override
   String get setupMoonbaseAskAdmin =>
@@ -16207,7 +16207,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get autoDownloadTranscodedForegroundNote =>
-      'Transcoded qualities only download while Moonfin is open. Original quality also downloads in the background.';
+      'Umgewandelte Qualitäten werden nur heruntergeladen, solange aimflix geöffnet ist. Die Originalqualität lädt auch im Hintergrund.';
 
   @override
   String get autoDownloadTranscodedRunningNote =>
@@ -16215,7 +16215,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get autoDownloadForegroundOnly =>
-      'Downloads only while Moonfin is open';
+      'Lädt nur, solange aimflix geöffnet ist';
 
   @override
   String get autoDownloadQualityTitle => 'Auto-download quality';
@@ -16238,7 +16238,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get smartDownloadsEnableDescription =>
-      'When you finish an episode on any device, Moonfin downloads the next ones. Episodes it downloads are deleted once watched.';
+      'Wenn du auf einem beliebigen Gerät eine Folge zu Ende schaust, lädt aimflix die nächsten herunter. Heruntergeladene Folgen werden nach dem Ansehen gelöscht.';
 
   @override
   String get smartDownloadsKeepReady => 'Episodes to Keep Downloaded';
@@ -16326,15 +16326,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get autoDownloadBackgroundRefreshSubtitle =>
-      'Allow the system to check for new episodes periodically while Moonfin is closed';
+      'Dem System erlauben, regelmäßig nach neuen Folgen zu suchen, während aimflix geschlossen ist';
 
   @override
   String get autoDownloadBackgroundRefreshDenied =>
-      'Background App Refresh is disabled for Moonfin. Enable it in iOS Settings.';
+      'Die Hintergrundaktualisierung ist für aimflix ausgeschaltet. Schalte sie in den iOS-Einstellungen ein.';
 
   @override
   String get autoDownloadBackgroundRestrictedAndroid =>
-      'Background usage is restricted for Moonfin in Android Settings.';
+      'Die Hintergrundnutzung ist für aimflix in den Android-Einstellungen eingeschränkt.';
 
   @override
   String get autoDownloadCheckNow => 'Check Now';
@@ -16552,13 +16552,13 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get topShelfDescription =>
-      'What the Apple TV home screen shows above the Moonfin icon when it is selected. This setting stays on this device.';
+      'Was der Apple-TV-Startbildschirm über dem aimflix-Symbol zeigt, wenn es ausgewählt ist. Diese Einstellung gilt nur für dieses Gerät.';
 
   @override
   String get topShelfLatestMedia => 'Latest media';
 
   @override
-  String get topShelfAppBanner => 'Moonfin banner';
+  String get topShelfAppBanner => 'aimflix-Banner';
 
   @override
   String get keepVideoClearOfDynamicIsland =>
@@ -17412,7 +17412,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String siloNativeOfferMessage(String serverName, String address) {
-    return 'This address is the Jellyfin-compatible service of $serverName. Moonfin can connect to Silo directly at $address, with Silo\'s own features.';
+    return 'Diese Adresse ist der Jellyfin-kompatible Dienst von $serverName. aimflix kann sich unter $address direkt mit Silo verbinden, mit den eigenen Funktionen von Silo.';
   }
 
   @override
@@ -17423,11 +17423,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get siloAppUpdateRequired =>
-      'This Silo server needs a newer version of Moonfin. Update Moonfin to use it.';
+      'Dieser Silo-Server braucht eine neuere Version von aimflix. Aktualisiere aimflix, um ihn zu nutzen.';
 
   @override
   String get siloServerUpdateRequired =>
-      'This Silo server is too old for this version of Moonfin. Update Silo to use it.';
+      'Dieser Silo-Server ist für diese Version von aimflix zu alt. Aktualisiere Silo, um ihn zu nutzen.';
 
   @override
   String get siloTooManyAttempts => 'Too many attempts. Try again later.';
@@ -17474,7 +17474,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get siloPlaybackUpdateRequired =>
-      'This Silo server needs a newer version of Moonfin to play.';
+      'Dieser Silo-Server braucht zum Abspielen eine neuere Version von aimflix.';
 
   @override
   String get siloPlaybackEndedOnServer =>
@@ -17563,7 +17563,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get rommUnlinkNote =>
-      'Unlinking stops Moonfin from using your RomM key. The key stays in RomM until you remove it from your API tokens there.';
+      'Nach dem Trennen nutzt aimflix deinen RomM-Schlüssel nicht mehr. Der Schlüssel bleibt in RomM, bis du ihn dort bei deinen API-Tokens entfernst.';
 
   @override
   String get rommUnlink => 'Unlink';
@@ -17577,7 +17577,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get rommUnreachable =>
-      'Moonfin couldn\'t reach RomM. Try again in a moment.';
+      'aimflix konnte RomM nicht erreichen. Versuche es gleich noch einmal.';
 
   @override
   String get rommNotAvailable => 'This server has no RomM library.';
@@ -17976,7 +17976,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get calendarProblemNeedsSeerr =>
-      'An admin needs to sign in to Seerr in Moonfin before the calendar can load.';
+      'Ein Admin muss sich in der App bei Seerr anmelden, bevor der Kalender laden kann.';
 
   @override
   String get calendarProblemNotConfigured =>
@@ -18507,10 +18507,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Show system media controls when watching on another device';
 
   @override
-  String get remoteActivityWatching => 'Watching on Moonfin';
+  String get remoteActivityWatching => 'Schaut in aimflix';
 
   @override
-  String get remoteActivityListening => 'Listening on Moonfin';
+  String get remoteActivityListening => 'Hört in aimflix';
 
   @override
   String get clickpadSeeking => 'Allow Clickpad Seeking';
