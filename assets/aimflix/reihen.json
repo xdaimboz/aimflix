@@ -1,0 +1,836 @@
+{
+  "marke": "aimflix-reihen-20261119",
+  "hinweis": "Timeline = Reihenfolge der Handlung wie die Disney+-Timeline (Stand 2026-11-19). TMDb-IDs über Jellyfins Metadatensuche (TMDb) geprüft. unsicher = Position bei neuen/angekündigten Titeln noch nicht bestätigt.",
+  "timelines": {
+    "mcu": [
+      {
+        "pos": 1,
+        "tmdb": "1771",
+        "art": "movie",
+        "titel": "Captain America: The First Avenger",
+        "jahr": 2011
+      },
+      {
+        "pos": 2,
+        "tmdb": "299537",
+        "art": "movie",
+        "titel": "Captain Marvel",
+        "jahr": 2019
+      },
+      {
+        "pos": 3,
+        "tmdb": "1726",
+        "art": "movie",
+        "titel": "Iron Man",
+        "jahr": 2008
+      },
+      {
+        "pos": 4,
+        "tmdb": "10138",
+        "art": "movie",
+        "titel": "Iron Man 2",
+        "jahr": 2010
+      },
+      {
+        "pos": 5,
+        "tmdb": "1724",
+        "art": "movie",
+        "titel": "The Incredible Hulk",
+        "jahr": 2008
+      },
+      {
+        "pos": 6,
+        "tmdb": "10195",
+        "art": "movie",
+        "titel": "Thor",
+        "jahr": 2011
+      },
+      {
+        "pos": 7,
+        "tmdb": "24428",
+        "art": "movie",
+        "titel": "The Avengers",
+        "jahr": 2012
+      },
+      {
+        "pos": 8,
+        "tmdb": "76338",
+        "art": "movie",
+        "titel": "Thor: The Dark World",
+        "jahr": 2013
+      },
+      {
+        "pos": 9,
+        "tmdb": "68721",
+        "art": "movie",
+        "titel": "Iron Man 3",
+        "jahr": 2013
+      },
+      {
+        "pos": 10,
+        "tmdb": "100402",
+        "art": "movie",
+        "titel": "Captain America: The Winter Soldier",
+        "jahr": 2014
+      },
+      {
+        "pos": 11,
+        "tmdb": "118340",
+        "art": "movie",
+        "titel": "Guardians of the Galaxy",
+        "jahr": 2014
+      },
+      {
+        "pos": 12,
+        "tmdb": "283995",
+        "art": "movie",
+        "titel": "Guardians of the Galaxy Vol. 2",
+        "jahr": 2017
+      },
+      {
+        "pos": 13,
+        "tmdb": "99861",
+        "art": "movie",
+        "titel": "Avengers: Age of Ultron",
+        "jahr": 2015
+      },
+      {
+        "pos": 14,
+        "tmdb": "102899",
+        "art": "movie",
+        "titel": "Ant-Man",
+        "jahr": 2015
+      },
+      {
+        "pos": 15,
+        "tmdb": "271110",
+        "art": "movie",
+        "titel": "Captain America: Civil War",
+        "jahr": 2016
+      },
+      {
+        "pos": 16,
+        "tmdb": "497698",
+        "art": "movie",
+        "titel": "Black Widow",
+        "jahr": 2021
+      },
+      {
+        "pos": 17,
+        "tmdb": "284054",
+        "art": "movie",
+        "titel": "Black Panther",
+        "jahr": 2018
+      },
+      {
+        "pos": 18,
+        "tmdb": "315635",
+        "art": "movie",
+        "titel": "Spider-Man: Homecoming",
+        "jahr": 2017
+      },
+      {
+        "pos": 19,
+        "tmdb": "284052",
+        "art": "movie",
+        "titel": "Doctor Strange",
+        "jahr": 2016
+      },
+      {
+        "pos": 20,
+        "tmdb": "284053",
+        "art": "movie",
+        "titel": "Thor: Ragnarok",
+        "jahr": 2017
+      },
+      {
+        "pos": 21,
+        "tmdb": "363088",
+        "art": "movie",
+        "titel": "Ant-Man and the Wasp",
+        "jahr": 2018
+      },
+      {
+        "pos": 22,
+        "tmdb": "299536",
+        "art": "movie",
+        "titel": "Avengers: Infinity War",
+        "jahr": 2018
+      },
+      {
+        "pos": 23,
+        "tmdb": "299534",
+        "art": "movie",
+        "titel": "Avengers: Endgame",
+        "jahr": 2019
+      },
+      {
+        "pos": 24,
+        "tmdb": "84958",
+        "art": "tv",
+        "titel": "Loki",
+        "jahr": 2021
+      },
+      {
+        "pos": 25,
+        "tmdb": "91363",
+        "art": "tv",
+        "titel": "What If...?",
+        "jahr": 2021
+      },
+      {
+        "pos": 26,
+        "tmdb": "85271",
+        "art": "tv",
+        "titel": "WandaVision",
+        "jahr": 2021
+      },
+      {
+        "pos": 27,
+        "tmdb": "88396",
+        "art": "tv",
+        "titel": "The Falcon and the Winter Soldier",
+        "jahr": 2021
+      },
+      {
+        "pos": 28,
+        "tmdb": "566525",
+        "art": "movie",
+        "titel": "Shang-Chi and the Legend of the Ten Rings",
+        "jahr": 2021
+      },
+      {
+        "pos": 29,
+        "tmdb": "524434",
+        "art": "movie",
+        "titel": "Eternals",
+        "jahr": 2021
+      },
+      {
+        "pos": 30,
+        "tmdb": "429617",
+        "art": "movie",
+        "titel": "Spider-Man: Far From Home",
+        "jahr": 2019
+      },
+      {
+        "pos": 31,
+        "tmdb": "634649",
+        "art": "movie",
+        "titel": "Spider-Man: No Way Home",
+        "jahr": 2021
+      },
+      {
+        "pos": 32,
+        "tmdb": "453395",
+        "art": "movie",
+        "titel": "Doctor Strange in the Multiverse of Madness",
+        "jahr": 2022
+      },
+      {
+        "pos": 33,
+        "tmdb": "88329",
+        "art": "tv",
+        "titel": "Hawkeye",
+        "jahr": 2021
+      },
+      {
+        "pos": 34,
+        "tmdb": "92749",
+        "art": "tv",
+        "titel": "Moon Knight",
+        "jahr": 2022
+      },
+      {
+        "pos": 35,
+        "tmdb": "505642",
+        "art": "movie",
+        "titel": "Black Panther: Wakanda Forever",
+        "jahr": 2022
+      },
+      {
+        "pos": 36,
+        "tmdb": "122226",
+        "art": "tv",
+        "titel": "Echo",
+        "jahr": 2024
+      },
+      {
+        "pos": 37,
+        "tmdb": "92783",
+        "art": "tv",
+        "titel": "She-Hulk: Attorney at Law",
+        "jahr": 2022
+      },
+      {
+        "pos": 38,
+        "tmdb": "92782",
+        "art": "tv",
+        "titel": "Ms. Marvel",
+        "jahr": 2022
+      },
+      {
+        "pos": 39,
+        "tmdb": "616037",
+        "art": "movie",
+        "titel": "Thor: Love and Thunder",
+        "jahr": 2022
+      },
+      {
+        "pos": 40,
+        "tmdb": "894205",
+        "art": "movie",
+        "titel": "Werewolf by Night",
+        "jahr": 2022
+      },
+      {
+        "pos": 41,
+        "tmdb": "774752",
+        "art": "movie",
+        "titel": "The Guardians of the Galaxy Holiday Special",
+        "jahr": 2022
+      },
+      {
+        "pos": 42,
+        "tmdb": "640146",
+        "art": "movie",
+        "titel": "Ant-Man and the Wasp: Quantumania",
+        "jahr": 2023
+      },
+      {
+        "pos": 43,
+        "tmdb": "447365",
+        "art": "movie",
+        "titel": "Guardians of the Galaxy Vol. 3",
+        "jahr": 2023
+      },
+      {
+        "pos": 44,
+        "tmdb": "114472",
+        "art": "tv",
+        "titel": "Secret Invasion",
+        "jahr": 2023
+      },
+      {
+        "pos": 45,
+        "tmdb": "609681",
+        "art": "movie",
+        "titel": "The Marvels",
+        "jahr": 2023
+      },
+      {
+        "pos": 46,
+        "tmdb": "533535",
+        "art": "movie",
+        "titel": "Deadpool & Wolverine",
+        "jahr": 2024
+      },
+      {
+        "pos": 47,
+        "tmdb": "138501",
+        "art": "tv",
+        "titel": "Agatha All Along",
+        "jahr": 2024
+      },
+      {
+        "pos": 48,
+        "tmdb": "822119",
+        "art": "movie",
+        "titel": "Captain America: Brave New World",
+        "jahr": 2025
+      },
+      {
+        "pos": 49,
+        "tmdb": "202555",
+        "art": "tv",
+        "titel": "Daredevil: Born Again",
+        "jahr": 2025
+      },
+      {
+        "pos": 50,
+        "tmdb": "986056",
+        "art": "movie",
+        "titel": "Thunderbolts*",
+        "jahr": 2025
+      },
+      {
+        "pos": 51,
+        "tmdb": "114471",
+        "art": "tv",
+        "titel": "Ironheart",
+        "jahr": 2025
+      },
+      {
+        "pos": 52,
+        "tmdb": "617126",
+        "art": "movie",
+        "titel": "The Fantastic Four: First Steps",
+        "jahr": 2025,
+        "unsicher": true
+      },
+      {
+        "pos": 53,
+        "tmdb": "198178",
+        "art": "tv",
+        "titel": "Wonder Man",
+        "jahr": 2026,
+        "unsicher": true
+      },
+      {
+        "pos": 54,
+        "tmdb": "1439930",
+        "art": "movie",
+        "titel": "The Punisher: One Last Kill",
+        "jahr": 2026,
+        "unsicher": true
+      },
+      {
+        "pos": 55,
+        "tmdb": "969681",
+        "art": "movie",
+        "titel": "Spider-Man: Brand New Day",
+        "jahr": 2026,
+        "unsicher": true
+      },
+      {
+        "pos": 56,
+        "tmdb": "1003596",
+        "art": "movie",
+        "titel": "Avengers: Doomsday",
+        "jahr": 2026,
+        "unsicher": true
+      },
+      {
+        "pos": 57,
+        "tmdb": "213375",
+        "art": "tv",
+        "titel": "VisionQuest",
+        "jahr": 2026,
+        "unsicher": true
+      },
+      {
+        "pos": 58,
+        "tmdb": "1003598",
+        "art": "movie",
+        "titel": "Avengers: Secret Wars",
+        "jahr": 2027,
+        "unsicher": true
+      }
+    ],
+    "starwars": [
+      {
+        "pos": 1,
+        "tmdb": "114479",
+        "art": "tv",
+        "titel": "The Acolyte",
+        "jahr": 2024
+      },
+      {
+        "pos": 2,
+        "tmdb": "1893",
+        "art": "movie",
+        "titel": "Star Wars: Episode I - The Phantom Menace",
+        "jahr": 1999
+      },
+      {
+        "pos": 3,
+        "tmdb": "1894",
+        "art": "movie",
+        "titel": "Star Wars: Episode II - Attack of the Clones",
+        "jahr": 2002
+      },
+      {
+        "pos": 4,
+        "tmdb": "12180",
+        "art": "movie",
+        "titel": "Star Wars: The Clone Wars",
+        "jahr": 2008
+      },
+      {
+        "pos": 5,
+        "tmdb": "4194",
+        "art": "tv",
+        "titel": "Star Wars: The Clone Wars",
+        "jahr": 2008
+      },
+      {
+        "pos": 6,
+        "tmdb": "1895",
+        "art": "movie",
+        "titel": "Star Wars: Episode III - Revenge of the Sith",
+        "jahr": 2005
+      },
+      {
+        "pos": 7,
+        "tmdb": "289219",
+        "art": "tv",
+        "titel": "Star Wars: Maul - Shadow Lord",
+        "jahr": 2026,
+        "unsicher": true
+      },
+      {
+        "pos": 8,
+        "tmdb": "203085",
+        "art": "tv",
+        "titel": "Star Wars: Tales of the Jedi",
+        "jahr": 2022
+      },
+      {
+        "pos": 9,
+        "tmdb": "105971",
+        "art": "tv",
+        "titel": "Star Wars: The Bad Batch",
+        "jahr": 2021
+      },
+      {
+        "pos": 10,
+        "tmdb": "348350",
+        "art": "movie",
+        "titel": "Solo: A Star Wars Story",
+        "jahr": 2018
+      },
+      {
+        "pos": 11,
+        "tmdb": "92830",
+        "art": "tv",
+        "titel": "Obi-Wan Kenobi",
+        "jahr": 2022
+      },
+      {
+        "pos": 12,
+        "tmdb": "83867",
+        "art": "tv",
+        "titel": "Andor",
+        "jahr": 2022
+      },
+      {
+        "pos": 13,
+        "tmdb": "60554",
+        "art": "tv",
+        "titel": "Star Wars Rebels",
+        "jahr": 2014
+      },
+      {
+        "pos": 14,
+        "tmdb": "330459",
+        "art": "movie",
+        "titel": "Rogue One: A Star Wars Story",
+        "jahr": 2016
+      },
+      {
+        "pos": 15,
+        "tmdb": "11",
+        "art": "movie",
+        "titel": "Star Wars",
+        "jahr": 1977
+      },
+      {
+        "pos": 16,
+        "tmdb": "1891",
+        "art": "movie",
+        "titel": "The Empire Strikes Back",
+        "jahr": 1980
+      },
+      {
+        "pos": 17,
+        "tmdb": "1892",
+        "art": "movie",
+        "titel": "Return of the Jedi",
+        "jahr": 1983
+      },
+      {
+        "pos": 18,
+        "tmdb": "82856",
+        "art": "tv",
+        "titel": "The Mandalorian",
+        "jahr": 2019
+      },
+      {
+        "pos": 19,
+        "tmdb": "115036",
+        "art": "tv",
+        "titel": "The Book of Boba Fett",
+        "jahr": 2021
+      },
+      {
+        "pos": 20,
+        "tmdb": "114461",
+        "art": "tv",
+        "titel": "Ahsoka",
+        "jahr": 2023
+      },
+      {
+        "pos": 21,
+        "tmdb": "202879",
+        "art": "tv",
+        "titel": "Star Wars: Skeleton Crew",
+        "jahr": 2024
+      },
+      {
+        "pos": 22,
+        "tmdb": "1228710",
+        "art": "movie",
+        "titel": "The Mandalorian and Grogu",
+        "jahr": 2026
+      },
+      {
+        "pos": 23,
+        "tmdb": "79093",
+        "art": "tv",
+        "titel": "Star Wars Resistance",
+        "jahr": 2018
+      },
+      {
+        "pos": 24,
+        "tmdb": "140607",
+        "art": "movie",
+        "titel": "Star Wars: The Force Awakens",
+        "jahr": 2015
+      },
+      {
+        "pos": 25,
+        "tmdb": "181808",
+        "art": "movie",
+        "titel": "Star Wars: The Last Jedi",
+        "jahr": 2017
+      },
+      {
+        "pos": 26,
+        "tmdb": "181812",
+        "art": "movie",
+        "titel": "Star Wars: The Rise of Skywalker",
+        "jahr": 2019
+      }
+    ]
+  },
+  "sammlungen": [
+    {
+      "name": "xdaimboz empfiehlt",
+      "art": "hand",
+      "wert": null,
+      "gruppe": "marke",
+      "sort": "zuletzt"
+    },
+    {
+      "name": "Marvel Cinematic Universe",
+      "art": "timeline",
+      "wert": "mcu",
+      "gruppe": "marke",
+      "sort": "timeline"
+    },
+    {
+      "name": "Spider-Man",
+      "art": "name",
+      "wert": "Spider-Man",
+      "gruppe": "marke",
+      "sort": "jahr"
+    },
+    {
+      "name": "Star Wars",
+      "art": "timeline",
+      "wert": "starwars",
+      "gruppe": "marke",
+      "sort": "timeline"
+    },
+    {
+      "name": "Pixar",
+      "art": "studio",
+      "wert": "Pixar",
+      "gruppe": "marke",
+      "sort": "jahr"
+    },
+    {
+      "name": "Disney",
+      "art": "studio",
+      "wert": [
+        "Walt Disney Pictures",
+        "Walt Disney Animation Studios"
+      ],
+      "gruppe": "marke",
+      "sort": "jahr"
+    },
+    {
+      "name": "Studio Ghibli",
+      "art": "studio",
+      "wert": "Studio Ghibli",
+      "gruppe": "marke",
+      "sort": "jahr"
+    },
+    {
+      "name": "James Bond 007",
+      "art": "studio",
+      "wert": "EON Productions",
+      "gruppe": "marke",
+      "sort": "jahr"
+    },
+    {
+      "name": "Abenteuer",
+      "art": "genre",
+      "wert": [
+        "Abenteuer",
+        "Action & Adventure"
+      ],
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Action",
+      "art": "genre",
+      "wert": [
+        "Action",
+        "Action & Adventure"
+      ],
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Animation",
+      "art": "genre",
+      "wert": "Animation",
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Science Fiction",
+      "art": "genre",
+      "wert": [
+        "Science Fiction",
+        "Sci-Fi & Fantasy"
+      ],
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Drama",
+      "art": "genre",
+      "wert": "Drama",
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Fantasy",
+      "art": "genre",
+      "wert": [
+        "Fantasy",
+        "Sci-Fi & Fantasy"
+      ],
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Komödie",
+      "art": "genre",
+      "wert": "Komödie",
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Familie",
+      "art": "genre",
+      "wert": "Familie",
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Liebesfilm",
+      "art": "genre",
+      "wert": "Liebesfilm",
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Thriller",
+      "art": "genre",
+      "wert": "Thriller",
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Horror",
+      "art": "genre",
+      "wert": "Horror",
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Mystery",
+      "art": "genre",
+      "wert": "Mystery",
+      "gruppe": "genre",
+      "sort": "neu"
+    },
+    {
+      "name": "Krimi",
+      "art": "genre",
+      "wert": "Krimi",
+      "gruppe": "genre",
+      "sort": "neu"
+    }
+  ],
+  "kacheln": [
+    {
+      "marke": "Disney",
+      "sammlung": "Disney",
+      "logo": "disney.svg",
+      "weiss": true,
+      "farben": [
+        "#050f33",
+        "#1b4aa8"
+      ]
+    },
+    {
+      "marke": "Pixar",
+      "sammlung": "Pixar",
+      "logo": "pixar.svg",
+      "weiss": true,
+      "farben": [
+        "#062431",
+        "#2a7fa6"
+      ]
+    },
+    {
+      "marke": "Marvel",
+      "sammlung": "Marvel Cinematic Universe",
+      "logo": "marvel.svg",
+      "weiss": false,
+      "farben": [
+        "#17060a",
+        "#5e0c15"
+      ]
+    },
+    {
+      "marke": "Star Wars",
+      "sammlung": "Star Wars",
+      "logo": "starwars.svg",
+      "weiss": false,
+      "farben": [
+        "#000000",
+        "#20202c"
+      ]
+    },
+    {
+      "marke": "Studio Ghibli",
+      "sammlung": "Studio Ghibli",
+      "logo": "ghibli.svg",
+      "weiss": true,
+      "farben": [
+        "#0b3157",
+        "#3d92d8"
+      ]
+    },
+    {
+      "marke": "007",
+      "sammlung": "James Bond 007",
+      "logo": "007.svg",
+      "weiss": true,
+      "farben": [
+        "#060606",
+        "#3a3020"
+      ]
+    }
+  ],
+  "grenzen": {
+    "tvReihen": 8,
+    "genreReihen": 8
+  }
+}
