@@ -1,0 +1,511 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
+import 'package:server_core/server_core.dart';
+
+import '../data/repositories/item_mutation_repository.dart';
+import '../ui/navigation/destinations.dart';
+import '../ui/widgets/offline_aware_image.dart';
+import '../ui/widgets/top_toolbar.dart';
+import '../util/focus/dpad_keys.dart';
+import 'aimflix_featured.dart';
+import 'aimflix_reihen_lader.dart';
+
+const _hintergrund = Color(0xFF141414);
+const _durchsichtig = Color(0x00141414);
+const _knopffarbe = Color(0x33FFFFFF);
+
+enum _Aktion { abspielen, infos, favorit, gesehen }
+
+class AimflixStartKopf extends StatefulWidget {
+  final AimflixBanner? banner;
+  final List<AimflixKachel> kacheln;
+  final FocusNode? abspielenFokus;
+  final VoidCallback? onHoch;
+
+  const AimflixStartKopf({
+    super.key,
+    required this.banner,
+    required this.kacheln,
+    this.abspielenFokus,
+    this.onHoch,
+  });
+
+  @override
+  State<AimflixStartKopf> createState() => _AimflixStartKopfState();
+}
+
+class _AimflixStartKopfState extends State<AimflixStartKopf> {
+  final _knoepfe = [for (final a in _Aktion.values) FocusNode(debugLabel: a.name)];
+  final _kachelFokus = <FocusNode>[];
+  final _markierungen = <(String, _Aktion), bool>{};
+  final _ausstehend = <(String, _Aktion)>{};
+  int _aktuell = 0;
+  bool _bannerFokussiert = false;
+  Timer? _timer;
+
+  List<AimflixBannerTitel> get _titel => widget.banner?.titel ?? const [];
+  FocusNode _fokus(_Aktion a) => a == _Aktion.abspielen
+      ? widget.abspielenFokus ?? _knoepfe[a.index]
+      : _knoepfe[a.index];
+
+  @override
+  void initState() {
+    super.initState();
+    _kachelnAnpassen();
+    _timerStellen();
+  }
+
+  @override
+  void didUpdateWidget(AimflixStartKopf oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _kachelnAnpassen();
+    if (oldWidget.banner != widget.banner) {
+      final vorher = oldWidget.banner?.titel;
+      final id = vorher != null && _aktuell < vorher.length ? vorher[_aktuell].id : null;
+      _aktuell = math.max(0, _titel.indexWhere((t) => t.id == id));
+      _markierungen.removeWhere((key, _) => !_ausstehend.contains(key));
+      if (_titel.isEmpty) _bannerFokussiert = false;
+      _timerStellen();
+    }
+  }
+
+  void _kachelnAnpassen() {
+    while (_kachelFokus.length < widget.kacheln.length) {
+      _kachelFokus.add(FocusNode());
+    }
+    while (_kachelFokus.length > widget.kacheln.length) {
+      _kachelFokus.removeLast().dispose();
+    }
+  }
+
+  void _timerStellen() {
+    _timer?.cancel();
+    final banner = widget.banner;
+    if (banner == null || !banner.autoplay || _bannerFokussiert || _titel.length < 2) {
+      return;
+    }
+    _timer = Timer(banner.intervall, () => _wechsel(1));
+  }
+
+  void _wechsel(int schritt) {
+    if (_titel.length < 2) return;
+    setState(() => _aktuell = (_aktuell + schritt) % _titel.length);
+    _timerStellen();
+  }
+
+  KeyEventResult _bannerTaste(_Aktion a, LogicalKeyboardKey key) {
+    if (key.isLeftKey || key.isRightKey) {
+      final schritt = key.isRightKey ? 1 : -1;
+      final ziel = a.index + schritt;
+      if (ziel < 0 || ziel >= _Aktion.values.length) {
+        _wechsel(schritt);
+      } else {
+        _fokus(_Aktion.values[ziel]).requestFocus();
+      }
+    } else if (key.isUpKey && widget.onHoch != null) {
+      widget.onHoch!();
+    } else if (key.isDownKey && _kachelFokus.isNotEmpty) {
+      _kachelFokus.first.requestFocus();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _kachelTaste(int i, LogicalKeyboardKey key) {
+    if (key.isUpKey && _titel.isNotEmpty) {
+      _fokus(_Aktion.abspielen).requestFocus();
+    } else if (key.isUpKey && widget.onHoch != null) {
+      widget.onHoch!();
+    } else if (key.isLeftKey || key.isRightKey) {
+      final ziel = i + (key.isRightKey ? 1 : -1);
+      if (ziel >= 0 && ziel < _kachelFokus.length) {
+        _kachelFokus[ziel].requestFocus();
+      }
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  bool _markiert(AimflixBannerTitel t, _Aktion a) =>
+      _markierungen[(t.id, a)] ?? (a == _Aktion.favorit ? t.isFavorite : t.isPlayed);
+
+  Future<void> _umschalten(AimflixBannerTitel t, _Aktion a) async {
+    final key = (t.id, a);
+    var bestaetigt = _markiert(t, a);
+    setState(() => _markierungen[key] = !bestaetigt);
+    if (!_ausstehend.add(key)) return;
+    try {
+      final repo = GetIt.instance<ItemMutationRepository>();
+      // Weitere Tastendrücke ändern die Anzeige sofort. Pro Markierung
+      // schreibt immer nur ein Aufruf, bis der Server die letzte Wahl kennt.
+      while (_markierungen[key] != bestaetigt) {
+        final ziel = _markierungen[key]!;
+        if (a == _Aktion.favorit) {
+          await repo.setFavorite(t.id, isFavorite: ziel);
+        } else {
+          await repo.setPlayed(t.id, isPlayed: ziel);
+        }
+        bestaetigt = ziel;
+      }
+    } catch (_) {
+      if (mounted) setState(() => _markierungen[key] = bestaetigt);
+    } finally {
+      _ausstehend.remove(key);
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    for (final node in [..._knoepfe, ..._kachelFokus]) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mitBanner = _titel.isNotEmpty;
+    if (!mitBanner && widget.kacheln.isEmpty) return const SizedBox.shrink();
+    final bildschirm = MediaQuery.sizeOf(context);
+    final hoehe = bildschirm.height * .7;
+    return LayoutBuilder(builder: (context, constraints) {
+      final breite = constraints.maxWidth;
+      final s = math.min(breite / 1920, bildschirm.height / 1080);
+      return ColoredBox(
+        color: _hintergrund,
+        child: Stack(children: [
+          if (mitBanner)
+            SizedBox(height: hoehe, width: breite, child: _banner(breite, hoehe, s)),
+          if (widget.kacheln.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(
+                top: mitBanner ? hoehe - 28 * s : TopToolbar.baseHeightFor(context),
+                left: 64 * s, right: 64 * s,
+              ),
+              child: _kachelReihe(s),
+            ),
+        ]),
+      );
+    });
+  }
+
+  Widget _banner(double breite, double hoehe, double s) {
+    final t = _titel[_aktuell];
+    final imageApi = GetIt.instance.isRegistered<MediaServerClient>()
+        ? GetIt.instance<MediaServerClient>().imageApi
+        : null;
+    final hintergrund = imageApi?.getBackdropImageUrl(t.id, maxWidth: 1920);
+    final logo = t.hasLogo ? imageApi?.getLogoImageUrl(t.id, maxWidth: 768) : null;
+    final name = Text(
+      t.name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: Colors.white, fontSize: 76 * s, fontWeight: FontWeight.bold),
+    );
+    return Focus(
+      canRequestFocus: false,
+      onFocusChange: (fokus) {
+        _bannerFokussiert = fokus;
+        _timerStellen();
+      },
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Stack(fit: StackFit.expand, children: [
+          if (hintergrund != null)
+            OfflineAwareImage(
+              imageUrl: hintergrund,
+              fit: BoxFit.cover,
+              priority: ImageFetchPriority.high,
+              errorWidget: (_, _, _) => const SizedBox.shrink(),
+            ),
+          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.centerLeft, end: Alignment.centerRight,
+            colors: [_hintergrund, _durchsichtig], stops: [0, .6],
+          ))),
+          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.bottomCenter, end: Alignment.topCenter,
+            colors: [_hintergrund, _durchsichtig], stops: [0, .55],
+          ))),
+          Positioned(
+            left: 64 * s, right: breite * .32, bottom: 64 * s,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: breite * .4, maxHeight: hoehe * .25),
+                child: logo == null
+                    ? name
+                    : OfflineAwareImage(
+                        imageUrl: logo,
+                        fit: BoxFit.contain,
+                        alignment: Alignment.centerLeft,
+                        priority: ImageFetchPriority.high,
+                        errorWidget: (_, _, _) => name,
+                      ),
+              ),
+              SizedBox(height: 12 * s),
+              _angaben(t, s),
+              if (t.tagline?.trim().isNotEmpty == true)
+                Padding(
+                  padding: EdgeInsets.only(top: 8 * s),
+                  child: Text(
+                    t.tagline!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white, fontSize: 26 * s, fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ),
+              SizedBox(height: 18 * s),
+              Row(children: [
+                _bannerKnopf(t, _Aktion.abspielen, s),
+                SizedBox(width: 14 * s),
+                _bannerKnopf(t, _Aktion.infos, s),
+              ]),
+            ]),
+          ),
+          Positioned(
+            top: TopToolbar.baseHeightFor(context) + 12 * s, right: 64 * s,
+            left: breite * .55,
+            child: _titelNavigation(s),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _angaben(AimflixBannerTitel t, double s) {
+    final text = [
+      if (t.bewertung != null) '★ ${t.bewertung!.toStringAsFixed(1)}',
+      if (t.kritik != null) '${t.kritik!.round()} %',
+      if (t.fsk?.trim().isNotEmpty == true) t.fsk!.trim(),
+      if (t.jahr != null) '${t.jahr}',
+      if (t.minuten != null) '${t.minuten} min',
+    ].join(' · ');
+    return Row(children: [
+      if (text.isNotEmpty) ...[
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Colors.white, fontSize: 24 * s),
+          ),
+        ),
+        SizedBox(width: 16 * s),
+      ],
+      _bannerKnopf(t, _Aktion.favorit, s),
+      SizedBox(width: 8 * s),
+      _bannerKnopf(t, _Aktion.gesehen, s),
+    ]);
+  }
+
+  Widget _bannerKnopf(AimflixBannerTitel t, _Aktion a, double s) {
+    final abspielen = a == _Aktion.abspielen;
+    final rund = a == _Aktion.favorit || a == _Aktion.gesehen;
+    final aktiv = rund && _markiert(t, a);
+    final label = switch (a) {
+      _Aktion.abspielen => 'Abspielen',
+      _Aktion.infos => 'Weitere Infos',
+      _Aktion.favorit => 'Favorit',
+      _Aktion.gesehen => 'Gesehen',
+    };
+    late final Widget inhalt;
+    if (rund) {
+      final favorit = a == _Aktion.favorit;
+      final icon = favorit
+          ? (aktiv ? Icons.favorite : Icons.favorite_border)
+          : (aktiv ? Icons.check_circle : Icons.check_circle_outline);
+      inhalt = SizedBox.square(
+        dimension: 48 * s,
+        child: Icon(
+          icon,
+          size: 28 * s,
+          color: favorit && aktiv ? const Color(0xFFE50914) : Colors.white,
+        ),
+      );
+    } else {
+      inhalt = Padding(
+        padding: EdgeInsets.symmetric(horizontal: 28 * s, vertical: 14 * s),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (abspielen) ...[
+            Icon(Icons.play_arrow, size: 30 * s, color: Colors.black),
+            SizedBox(width: 6 * s),
+          ],
+          Text(label, style: TextStyle(
+            fontSize: 26 * s,
+            fontWeight: FontWeight.bold,
+            color: abspielen ? Colors.black : Colors.white,
+          )),
+        ]),
+      );
+    }
+    final radius = BorderRadius.circular(rund ? 100 : 8);
+    return FocusTraversalOrder(
+      order: NumericFocusOrder(a.index.toDouble()),
+      child: _KopfKnopf(
+        fokus: _fokus(a),
+        autofocus: abspielen,
+        label: label,
+        aktiv: rund ? aktiv : null,
+        radius: radius,
+        richtung: (key) => _bannerTaste(a, key),
+        druck: () {
+          if (rund) {
+            _umschalten(t, a);
+          } else {
+            context.push(Destinations.item(t.id, autoPlay: abspielen));
+          }
+        },
+        child: Padding(
+          padding: EdgeInsets.all(abspielen ? 6 : 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: abspielen ? Colors.white : _knopffarbe,
+              borderRadius: radius,
+            ),
+            child: inhalt,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _titelNavigation(double s) {
+    Widget pfeil(int schritt) => Semantics(
+      button: true, label: schritt < 0 ? 'Vorheriger Titel' : 'Nächster Titel',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque, onTap: () => _wechsel(schritt),
+        child: Padding(padding: EdgeInsets.all(8 * s), child: Icon(
+          schritt < 0 ? Icons.chevron_left : Icons.chevron_right,
+          color: Colors.white, size: 36 * s,
+        )),
+      ),
+    );
+    return Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+      pfeil(-1),
+      Flexible(child: Wrap(alignment: WrapAlignment.end, children: [
+        for (var i = 0; i < _titel.length; i++)
+          Semantics(
+            label: 'Titel ${i + 1} von ${_titel.length}', selected: i == _aktuell,
+            child: Container(
+              width: 10 * s, height: 10 * s, margin: EdgeInsets.all(5 * s),
+              decoration: BoxDecoration(shape: BoxShape.circle,
+                  color: i == _aktuell ? Colors.white : Colors.white38),
+            ),
+          ),
+      ])),
+      pfeil(1),
+    ]);
+  }
+
+  Widget _kachelReihe(double s) => LayoutBuilder(builder: (context, constraints) {
+    final luecke = 16 * s;
+    final anzahl = math.max(6, widget.kacheln.length);
+    final breite = (constraints.maxWidth - (anzahl - 1) * luecke) / anzahl;
+    return Row(children: [
+      for (var i = 0; i < widget.kacheln.length; i++) ...[
+        if (i > 0) SizedBox(width: luecke),
+        SizedBox(width: breite, height: breite * 9 / 16, child: _kachel(i, s)),
+      ],
+    ]);
+  });
+
+  Widget _kachel(int i, double s) {
+    final k = widget.kacheln[i];
+    final logo = k.logoUrl;
+    final name = Text(
+      k.marke,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 28 * s),
+    );
+    final radius = BorderRadius.circular(8);
+    return _KopfKnopf(
+      fokus: _kachelFokus[i],
+      autofocus: _titel.isEmpty && i == 0,
+      label: k.marke,
+      radius: radius,
+      richtung: (key) => _kachelTaste(i, key),
+      druck: () => context.push(Destinations.item(k.sammlungId)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(borderRadius: radius, gradient: LinearGradient(
+          begin: Alignment.topLeft, end: Alignment.bottomRight, colors: k.farben,
+        )),
+        child: Center(
+          child: FractionallySizedBox(
+            widthFactor: .7,
+            child: logo == null || logo.isEmpty
+                ? name
+                : OfflineAwareImage(
+                    imageUrl: logo,
+                    fit: BoxFit.contain,
+                    color: k.weiss ? Colors.white : null,
+                    colorBlendMode: BlendMode.srcIn,
+                    errorWidget: (_, _, _) => name,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _KopfKnopf extends StatelessWidget {
+  final FocusNode fokus;
+  final bool autofocus;
+  final String label;
+  final bool? aktiv;
+  final BorderRadius radius;
+  final KeyEventResult Function(LogicalKeyboardKey) richtung;
+  final VoidCallback druck;
+  final Widget child;
+
+  const _KopfKnopf({
+    required this.fokus,
+    required this.autofocus,
+    required this.label,
+    this.aktiv,
+    required this.radius,
+    required this.richtung,
+    required this.druck,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      focusNode: fokus, autofocus: autofocus,
+      onKeyEvent: (_, event) {
+        if (isActivateKey(event)) {
+          druck();
+          return KeyEventResult.handled;
+        }
+        return event.isActionable ? richtung(event.logicalKey) : KeyEventResult.ignored;
+      },
+      child: Builder(builder: (context) {
+        final fokusAktiv = Focus.of(context).hasFocus;
+        return Semantics(
+          label: label, button: true, toggled: aktiv, onTap: druck, excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque, onTap: druck,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(borderRadius: radius,
+                  border: fokusAktiv ? Border.all(color: Colors.white, width: 3) : null),
+              child: child,
+            ),
+          ),
+        );
+      }),
+    );
+  }
+}
