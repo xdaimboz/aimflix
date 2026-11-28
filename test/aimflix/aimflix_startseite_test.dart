@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moonfin/aimflix/aimflix_featured.dart';
+import 'package:moonfin/aimflix/aimflix_reihen_lader.dart';
+import 'package:moonfin/aimflix/aimflix_theme.dart';
 import 'package:moonfin/data/models/home_row.dart';
 import 'package:moonfin/data/repositories/multi_server_repository.dart';
 import 'package:moonfin/data/services/row_data_source.dart';
 import 'package:moonfin/data/viewmodels/media_bar_view_model.dart';
 import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/ui/screens/home/home_view_model.dart';
+import 'package:moonfin_design/moonfin_design.dart' show ThemeRegistry;
 import 'package:server_core/server_core.dart';
 
 class _Client extends Fake implements MediaServerClient {
@@ -21,6 +26,12 @@ class _Server extends Fake implements MultiServerRepository {}
 
 void main() {
   test('Sammlungen folgen den Home-Reihen, Watch Party bleibt vorn', () {
+    ThemeRegistry.registerStoreTheme(aimflixThemeSpec);
+    ThemeRegistry.setActiveById('aimflix');
+    addTearDown(() {
+      ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+      ThemeRegistry.removeStoreTheme('aimflix');
+    });
     final vm = HomeViewModel(
       dataSource: _Quelle(),
       prefs: _Prefs(),
@@ -48,38 +59,139 @@ void main() {
     expect(vm.rows, [basis, box]);
     vm.setWatchPartyRow(party);
     expect(vm.rows, [party, basis, box]);
+    ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+    expect(vm.rows, [party, basis]);
+    ThemeRegistry.setActiveById('aimflix');
+    expect(vm.rows, [party, basis, box]);
     vm.setAimflixRows(const []);
     expect(vm.rows, [party, basis]);
   });
 
-  test('Home leert und übernimmt die gemeinsamen Kacheln mit den Reihen', () {
-    final screen = File('lib/ui/screens/home/home_screen.dart').readAsStringSync();
-    expect(screen, matches(RegExp(
-      r'aimflixKacheln\.value = const \[\];\s*'
-      r'_viewModel\.setAimflixRows\(const \[\]\);',
-    )));
-    expect(screen, matches(RegExp(
-      r'if \(!nochAktuell\(\)\) return;\s*'
-      r'aimflixKacheln\.value = daten\.kacheln;\s*'
-      r'_viewModel\.setAimflixRows\(daten\.reihen\);',
-    )));
+  group('Laden der Startseite', () {
+    const banner = AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'film', name: 'Film')], autoplay: false,
+    );
+    const daten = AimflixStartDaten(
+      reihen: [HomeRow(id: 'r', title: 'Pixar', rowType: HomeRowType.collections)],
+      kacheln: [AimflixKachel(
+        marke: 'Pixar', sammlungId: 'r', logoUrl: null, farben: [], weiss: true,
+      )],
+    );
+    late AimflixStartSpeicher start;
+    late List<HomeRow> reihen;
+    late DateTime jetzt;
+    late int bannerAufrufe;
+    late int reihenAufrufe;
+    Future<void> laden() => start.laden(
+      nochAktuell: () => true,
+      ladeBanner: () async {
+        bannerAufrufe++;
+        return banner;
+      },
+      ladeReihen: () async {
+        reihenAufrufe++;
+        return daten;
+      },
+    );
+    setUp(() async {
+      jetzt = DateTime.utc(2026);
+      bannerAufrufe = 0;
+      reihenAufrufe = 0;
+      start = AimflixStartSpeicher((wert) => reihen = wert, () {}, jetzt: () => jetzt);
+      start.wechsleSitzung('server|user|profil');
+      await laden();
+    });
+    tearDown(() => start.dispose());
+
+    test('Featured erscheint auch bei ausstehender Sammlungsantwort', () async {
+      start.wechsleSitzung('andererServer|user|profil');
+      final featured = Completer<AimflixBanner?>();
+      final sammlungen = Completer<AimflixStartDaten>();
+      final lauf = start.laden(
+        ladeBanner: () => featured.future,
+        ladeReihen: () => sammlungen.future,
+        nochAktuell: () => true,
+      );
+      featured.complete(banner);
+      await Future<void>.delayed(Duration.zero);
+      expect(start.banner.value, same(banner));
+      expect(start.laedt, isTrue);
+      expect(reihen, isEmpty);
+      sammlungen.complete(daten);
+      await lauf;
+      expect(start.laedt, isFalse);
+      expect(reihen, same(daten.reihen));
+    });
+
+    test('Sanfter Reload behält alle Daten bis einschließlich Minute zehn', () async {
+      start.wechsleSitzung('server|user|profil');
+      jetzt = jetzt.add(const Duration(minutes: 10));
+      await laden();
+      expect([bannerAufrufe, reihenAufrufe], [1, 1]);
+      expect(start.banner.value, same(banner));
+      expect(start.kacheln.value, same(daten.kacheln));
+      expect(reihen, same(daten.reihen));
+      jetzt = jetzt.add(const Duration(seconds: 1));
+      await laden();
+      expect([bannerAufrufe, reihenAufrufe], [2, 2]);
+    });
+
+    test('Sitzungswechsel leert sofort und verwirft die laufenden Antworten', () async {
+      jetzt = jetzt.add(const Duration(minutes: 11));
+      final featured = Completer<AimflixBanner?>();
+      final sammlungen = Completer<AimflixStartDaten>();
+      final alt = start.laden(
+        ladeBanner: () => featured.future, ladeReihen: () => sammlungen.future,
+        nochAktuell: () => true,
+      );
+      await laden();
+      expect([bannerAufrufe, reihenAufrufe], [1, 1]);
+      expect(start.banner.value, same(banner));
+      expect(start.kacheln.value, same(daten.kacheln));
+      expect(reihen, same(daten.reihen));
+      start.wechsleSitzung('server|user|anderesProfil');
+      expect(start.banner.value, isNull);
+      expect(start.kacheln.value, isEmpty);
+      expect(reihen, isEmpty);
+      featured.complete(banner);
+      sammlungen.complete(daten);
+      await alt;
+      expect(start.banner.value, isNull);
+      expect(start.kacheln.value, isEmpty);
+      expect(reihen, isEmpty);
+      await laden();
+      expect([bannerAufrufe, reihenAufrufe], [2, 2]);
+    });
+
+    test('Fehler behalten vorhandene Daten und erlauben einen neuen Versuch', () async {
+      jetzt = jetzt.add(const Duration(minutes: 11));
+      for (final teilfehler in [false, true]) {
+        await start.laden(
+          ladeBanner: () async => null,
+          ladeReihen: () async {
+            if (!teilfehler) throw StateError('Sammlungen offline');
+            return const AimflixStartDaten(reihen: [], kacheln: [], vollstaendig: false);
+          },
+          nochAktuell: () => true,
+        );
+        expect(start.laedt, isFalse);
+        expect(start.banner.value, same(banner));
+        expect(start.kacheln.value, same(daten.kacheln));
+        expect(reihen, same(daten.reihen));
+      }
+      await laden();
+      expect([bannerAufrufe, reihenAufrufe], [2, 2]);
+    });
   });
 
-  test('Featured lädt parallel zu den Reihen und bleibt an die Sitzung gebunden', () {
+  test('Home verbindet den Speicher mit Server, Nutzer und Profil des Clients', () {
     final screen = File('lib/ui/screens/home/home_screen.dart').readAsStringSync();
-    final start = screen.split('void _onAimflixHomeLoad() {').last
-        .split('Future<void> _ladeAimflixReihen(').first;
-    expect(start, matches(RegExp(
-      r'aimflixBanner\.value = null;\s*aimflixKacheln\.value = const \[\];\s*'
-      r'_viewModel\.setAimflixRows\(const \[\]\);',
-    )));
-    expect(start, contains('if (aimflixThemeAktiv) unawaited(_ladeAimflixReihen(vorgang))'));
-    final laden = screen.split('Future<void> _ladeAimflixReihen(int vorgang) async {').last;
-    final featured = laden.indexOf('= aimflixBannerLaden(client).then(');
-    final konfig = laden.indexOf('await AimflixReihenKonfig.laden()');
-    expect(featured, greaterThanOrEqualTo(0));
-    expect(konfig, greaterThan(featured));
-    expect(laden.substring(featured, konfig), contains('if (nochAktuell()) aimflixBanner.value = banner;'));
+    final listener = screen.split('void _onAimflixHomeLoad() {').last
+        .split('/// Counts returns to Home').first;
+    expect(listener, contains('final start = _viewModel.aimflixStart;'));
+    expect(listener, contains(r"""final schluessel = '$serverId|$userId|${profilId ?? ''}';"""));
+    expect(listener, contains('start.wechsleSitzung(schluessel);'));
+    expect(listener, contains('unawaited(start.laden('));
   });
 
   test('Index null baut den reaktiven Startkopf vor Moonfins Banner', () {
@@ -92,8 +204,8 @@ void main() {
     expect(indexNull, matches(RegExp(
       r'if \(aimflixThemeAktiv\) \{\s*return ValueListenableBuilder<AimflixBanner\?>\(',
     )));
-    expect(indexNull, contains('valueListenable: aimflixBanner,'));
-    expect(indexNull, contains('valueListenable: aimflixKacheln,'));
+    expect(indexNull, contains('valueListenable: widget.viewModel.aimflixStart.banner,'));
+    expect(indexNull, contains('valueListenable: widget.viewModel.aimflixStart.kacheln,'));
     expect(indexNull, matches(RegExp(
       r'AimflixStartKopf\(\s*banner: banner,\s*kacheln: kacheln,\s*'
       r'abspielenFokus: _aimflixAbspielenFokus,\s*onHoch: NavigationLayout.focusNavbar,',
@@ -107,7 +219,12 @@ void main() {
     expect(modus, contains('if (aimflixThemeAktiv) return false;'));
     final fokus = screen.split('void _ensureInitialHomeFocus(').last
         .split('if (mediaBarEnabled)').first;
-    expect(fokus, contains('if (aimflixBanner.value == null && widget.aimflixKopfLaedt) return;'));
+    final vorKopf = fokus.split('if (_aimflixHatKopf)').first;
+    expect(vorKopf, matches(RegExp(
+      r'if \(aimflixThemeAktiv\) \{\s*(?://[^\n]*\n\s*)?'
+      r'if \(_hasEverFocusedHomeContent\) \{\s*_initialFocusResolved = true;\s*return;',
+    )));
+    expect(vorKopf, contains('if (start.banner.value == null && start.laedt) return;'));
     expect(fokus, matches(RegExp(r'if \(_aimflixHatKopf\) \{\s*_requestMediaBarFocus\(\);')));
   });
 

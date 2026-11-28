@@ -23,6 +23,7 @@ class _Adapter implements HttpClientAdapter {
   final List<RequestOptions> anfragen = [];
   int status = 200;
   bool offline = false;
+  bool zeitlimit = false;
   Map<String, dynamic> antwort = {
     'items': [
       {'id': 'a', 'name': 'Erster Film'},
@@ -36,6 +37,12 @@ class _Adapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     anfragen.add(options);
+    if (zeitlimit) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+      );
+    }
     if (offline) {
       throw DioException.connectionError(
         requestOptions: options, reason: 'Verbindung getrennt',
@@ -62,7 +69,7 @@ void main() {
 
   setUp(() {
     adapter = _Adapter();
-    dio = Dio()..httpClientAdapter = adapter;
+    dio = aimflixFeaturedHttp()..httpClientAdapter = adapter;
   });
   tearDown(() => dio.close());
 
@@ -132,6 +139,19 @@ void main() {
   test('Netzfehler ergibt kein Banner', () async {
     adapter.offline = true;
     expect(await laden(), isNull);
+  });
+  test('Featured begrenzt Verbindung und Empfang auf zehn Sekunden', () async {
+    adapter.zeitlimit = true;
+    expect(await laden(), isNull);
+    final anfrage = adapter.anfragen.single;
+    expect(anfrage.connectTimeout, const Duration(seconds: 10));
+    expect(anfrage.receiveTimeout, const Duration(seconds: 10));
+  });
+  test('Intervalle als Dezimalzahl und mindestens drei Sekunden', () async {
+    adapter.antwort['autoplayInterval'] = 8000.0;
+    expect((await laden())!.intervall, const Duration(seconds: 8));
+    adapter.antwort['autoplayInterval'] = 500;
+    expect((await laden())!.intervall, const Duration(seconds: 3));
   });
   test('leere Titelliste ergibt kein Banner', () async {
     adapter.antwort['items'] = [];

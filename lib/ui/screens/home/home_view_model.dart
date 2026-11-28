@@ -12,6 +12,9 @@ import 'package:server_core/server_core.dart';
 import 'package:collection/collection.dart';
 import 'package:intl/intl.dart';
 
+// aimflix: Kopf und Sammlungen gehören zur Sitzung dieses ViewModels.
+import '../../../aimflix/aimflix_reihen_lader.dart';
+import '../../../aimflix/aimflix_theme.dart';
 import '../../../data/models/aggregated_item.dart';
 import '../../../data/models/aggregated_library.dart';
 import '../../../data/models/home_row.dart';
@@ -83,7 +86,9 @@ class HomeViewModel extends ChangeNotifier {
         : _rows.where((row) => !_isEmptySectionPlaceholder(row)).toList();
     final party = _watchPartyRow;
     // aimflix: Sammlungen folgen den sichtbaren Home-Reihen, auch bei einer Watch-Party.
-    if (_aimflixRows.isNotEmpty) return [?party, ...base, ..._aimflixRows];
+    if (_aimflixRows.isNotEmpty && aimflixThemeAktiv) {
+      return [?party, ...base, ..._aimflixRows];
+    }
     return party == null ? base : [party, ...base];
   }
 
@@ -93,6 +98,8 @@ class HomeViewModel extends ChangeNotifier {
 
   // aimflix: Sammlungen gehören zur aktuellen Sitzung und bleiben außerhalb des Home-Caches.
   List<HomeRow> _aimflixRows = const [];
+  // aimflix: Der letzte erfolgreiche Abruf überlebt einen Neuaufbau der Home-Route.
+  late final aimflixStart = AimflixStartSpeicher(setAimflixRows, notifyListeners);
 
   void setAimflixRows(List<HomeRow> rows) {
     if (identical(rows, _aimflixRows)) return;
@@ -3743,6 +3750,8 @@ class HomeViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    // aimflix: Verspätete Antworten dürfen ein verworfenes ViewModel nicht ändern.
+    aimflixStart.dispose();
     _watchingNowTimer?.cancel();
     super.dispose();
   }

@@ -8,9 +8,13 @@ import 'package:go_router/go_router.dart';
 import 'package:moonfin/aimflix/aimflix_featured.dart';
 import 'package:moonfin/aimflix/aimflix_reihen_lader.dart';
 import 'package:moonfin/aimflix/aimflix_start_kopf.dart';
+import 'package:moonfin/aimflix/aimflix_theme.dart';
 import 'package:moonfin/data/repositories/item_mutation_repository.dart';
+import 'package:moonfin/data/services/user_data_sync.dart';
+import 'package:moonfin/ui/navigation/app_router.dart' show PlayerRouteObserver;
 import 'package:moonfin/ui/navigation/destinations.dart';
 import 'package:moonfin/ui/widgets/top_toolbar.dart';
+import 'package:moonfin_design/moonfin_design.dart' show ThemeRegistry;
 
 const _titel = [
   AimflixBannerTitel(
@@ -45,6 +49,7 @@ class _Mutationen extends Fake implements ItemMutationRepository {
   @override
   Future<void> setPlayed(String itemId, {required bool isPlayed}) async {
     gesehen.add((itemId, isPlayed));
+    userDataSync.publish(itemId, {'Played': isPlayed});
   }
 }
 
@@ -56,9 +61,10 @@ Future<void> _zeigen(
   VoidCallback? onHoch,
 }) async {
   final router = GoRouter(
+    initialLocation: Destinations.home,
     routes: [
       GoRoute(
-        path: '/',
+        path: Destinations.home,
         builder: (_, _) => Scaffold(
           body: Align(
             alignment: Alignment.topCenter,
@@ -97,6 +103,17 @@ bool _punktAktiv(WidgetTester tester, int nummer) {
 }
 
 void main() {
+  setUp(() {
+    ThemeRegistry.registerStoreTheme(aimflixThemeSpec);
+    ThemeRegistry.setActiveById('aimflix');
+  });
+  tearDown(() {
+    userDataSync.reset();
+    PlayerRouteObserver.instance.isPlayerActive.value = false;
+    ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+    ThemeRegistry.removeStoreTheme('aimflix');
+  });
+
   testWidgets('Titel, lückenlose Angaben und Startfokus auf Abspielen', (tester) async {
     await _zeigen(tester);
     expect(find.text('Erster Film'), findsOneWidget);
@@ -179,7 +196,7 @@ void main() {
     });
   }
 
-  testWidgets('Kacheln wechseln seitlich, hoch führt über Abspielen zur Leiste', (tester) async {
+  testWidgets('Hoch und Runter folgen den beiden Knopfreihen über den Kacheln', (tester) async {
     final fokus = FocusNode();
     addTearDown(fokus.dispose);
     var hoch = 0;
@@ -193,7 +210,25 @@ void main() {
     await _taste(tester, LogicalKeyboardKey.arrowUp);
     expect(fokus.hasPrimaryFocus, isTrue);
     await _taste(tester, LogicalKeyboardKey.arrowUp);
+    expect(_fokussiert(tester, find.byIcon(Icons.favorite_border)), isTrue);
+    expect(hoch, 0);
+    await _taste(tester, LogicalKeyboardKey.arrowUp);
     expect(hoch, 1);
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    expect(fokus.hasPrimaryFocus, isTrue);
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    expect(_fokussiert(tester, find.text('Weitere Infos')), isTrue);
+    await _taste(tester, LogicalKeyboardKey.arrowUp);
+    expect(_fokussiert(tester, find.byIcon(Icons.favorite_border)), isTrue);
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    expect(_fokussiert(tester, find.byIcon(Icons.check_circle_outline)), isTrue);
+    await _taste(tester, LogicalKeyboardKey.arrowUp);
+    expect(hoch, 2);
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    expect(fokus.hasPrimaryFocus, isTrue);
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    expect(_fokussiert(tester, find.text('Disney')), isTrue);
   });
 
   testWidgets('Autoplay pausiert im Banner und beginnt nach Fokusverlust neu', (tester) async {
@@ -210,6 +245,55 @@ void main() {
     await tester.pump(intervall * 2);
     expect(find.text('Zweiter Film'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Detailroute und Player pausieren Autoplay bis zur Rückkehr', (tester) async {
+    const intervall = Duration(seconds: 8);
+    await _zeigen(tester, banner: const AimflixBanner(
+      titel: _titel, autoplay: true, intervall: intervall,
+    ));
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    final router = GoRouter.of(tester.element(find.text('Disney')));
+    unawaited(router.push<void>(Destinations.item('film-1')));
+    await tester.pumpAndSettle();
+    await tester.pump(intervall * 2);
+    expect(find.text('Erster Film', skipOffstage: false), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.pump(intervall);
+    expect(find.text('Zweiter Film'), findsOneWidget);
+
+    final player = PlayerRouteObserver.instance.isPlayerActive;
+    await tester.pump(const Duration(seconds: 4));
+    player.value = true;
+    await tester.pump(intervall * 2);
+    expect(find.text('Zweiter Film'), findsOneWidget);
+    player.value = false;
+    await tester.pump(const Duration(seconds: 7));
+    expect(find.text('Zweiter Film'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Dritter Film'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Herz und Haken übernehmen Detailänderungen am selben Banner', (tester) async {
+    userDataSync.publish('film-1', {'Played': true});
+    await _zeigen(tester);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    final router = GoRouter.of(tester.element(find.text('Weitere Infos')));
+    unawaited(router.push<void>(Destinations.item('film-1')));
+    await tester.pumpAndSettle();
+    userDataSync.requestFavorite('film-1', true);
+    userDataSync.publish('film-1', {'IsFavorite': false, 'Played': false});
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+    userDataSync.confirmFavorite('film-1', true);
+    userDataSync.publish('film-1', {'IsFavorite': false, 'Played': true});
+    await tester.pump();
+    expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
   });
 
   for (final banner in [null, const AimflixBanner(titel: [], autoplay: false)]) {

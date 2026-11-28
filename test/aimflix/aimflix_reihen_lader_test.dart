@@ -74,7 +74,7 @@ void main() {
     lader = AimflixReihenLader(client, 'server', konfig);
   });
 
-  test('BoxSets und Inhalte werden mit den TV-Abfragegrenzen geladen', () async {
+  test('Bei acht gefüllten Marken werden nur deren Inhalte abgefragt', () async {
     await lader.laden();
     final abfragen = client.itemsApi.abfragen;
     final boxen = abfragen.singleWhere((q) => q[#parentId] == null);
@@ -83,8 +83,10 @@ void main() {
     expect(boxen[#fields], 'ProviderIds');
     expect(boxen[#limit], 500);
     final inhalte = abfragen.where((q) => q[#parentId] != null);
+    final marken = konfig.sammlungen.where((s) => s['gruppe'] == 'marke');
+    expect(marken.length, 8);
     expect(inhalte.map((q) => q[#parentId]),
-        unorderedEquals(client.itemsApi.inhalte.keys));
+        unorderedEquals(marken.map((s) => 'box-${s['name']}')));
     for (final q in inhalte) {
       expect(q[#limit], 300);
       expect((q[#fields] as String).split(','),
@@ -122,6 +124,7 @@ void main() {
     client.itemsApi.boxen.removeWhere((box) => box['Name'] == 'Disney');
     client.itemsApi.defekt = 'box-Pixar';
     final daten = await lader.laden();
+    expect(daten.vollstaendig, isFalse);
     expect(daten.reihen.map((r) => r.title), [
       'xdaimboz empfiehlt', mcu, 'Spider-Man', 'Star Wars',
       'Studio Ghibli', 'James Bond 007', 'Abenteuer', 'Action',
@@ -135,5 +138,9 @@ void main() {
     final daten = await lader.laden();
     expect(daten.reihen.map((r) => r.title), isNot(contains('Disney')));
     expect(daten.kacheln.first.marke, 'Disney');
+    final genres = konfig.sammlungen.where((s) => s['gruppe'] == 'genre');
+    final genreIds = genres.map((s) => 'box-${s['name']}').toSet();
+    final geladen = client.itemsApi.abfragen.map((q) => q[#parentId]).where(genreIds.contains);
+    expect(geladen, ['box-Abenteuer']);
   });
 }

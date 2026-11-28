@@ -1,8 +1,7 @@
-import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show ValueNotifier;
-import 'package:server_core/server_core.dart';
+import 'dart:math' as math;
 
-final aimflixBanner = ValueNotifier<AimflixBanner?>(null);
+import 'package:dio/dio.dart';
+import 'package:server_core/server_core.dart';
 
 class AimflixBannerTitel {
   final String id;
@@ -60,11 +59,20 @@ class AimflixBanner {
   });
 }
 
+Dio aimflixFeaturedHttp() {
+  final http = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 10),
+    receiveTimeout: const Duration(seconds: 10),
+  ));
+  configureServerDio(http);
+  return http;
+}
+
 Future<AimflixBanner?> aimflixBannerLaden(
   MediaServerClient client, {
   Dio? dio,
 }) async {
-  final http = dio ?? Dio();
+  final http = dio ?? aimflixFeaturedHttp();
   try {
     final basis = client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
     final antwort = await http.get<Map<String, dynamic>>(
@@ -76,12 +84,12 @@ Future<AimflixBanner?> aimflixBannerLaden(
     final items = daten['items'];
     if (items is! List || items.isEmpty) return null;
     final titel = items.cast<Map<String, dynamic>>().map(AimflixBannerTitel.fromJson);
-    final ms = daten['autoplayInterval'] as int?;
+    final ms = (daten['autoplayInterval'] as num?)?.toInt();
     return AimflixBanner(
       titel: titel.toList(growable: false),
       autoplay: daten['autoplay'] == true,
       intervall: ms != null && ms > 0
-          ? Duration(milliseconds: ms)
+          ? Duration(milliseconds: math.max(3000, ms))
           : const Duration(seconds: 8),
     );
   } catch (_) {

@@ -7,13 +7,17 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:server_core/server_core.dart';
 
+import '../data/models/aggregated_item.dart';
 import '../data/repositories/item_mutation_repository.dart';
+import '../data/services/user_data_sync.dart';
+import '../ui/navigation/app_router.dart' show PlayerRouteObserver;
 import '../ui/navigation/destinations.dart';
 import '../ui/widgets/offline_aware_image.dart';
 import '../ui/widgets/top_toolbar.dart';
 import '../util/focus/dpad_keys.dart';
 import 'aimflix_featured.dart';
 import 'aimflix_reihen_lader.dart';
+import 'aimflix_theme.dart';
 
 const _hintergrund = Color(0xFF141414);
 const _durchsichtig = Color(0x00141414);
@@ -43,10 +47,12 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
   final _knoepfe = [for (final a in _Aktion.values) FocusNode(debugLabel: a.name)];
   final _kachelFokus = <FocusNode>[];
   final _markierungen = <(String, _Aktion), bool>{};
-  final _ausstehend = <(String, _Aktion)>{};
   int _aktuell = 0;
   bool _bannerFokussiert = false;
   Timer? _timer;
+  GoRouter? _router;
+  bool _routeOben = false;
+  bool _homeSichtbar = false;
 
   List<AimflixBannerTitel> get _titel => widget.banner?.titel ?? const [];
   FocusNode _fokus(_Aktion a) => a == _Aktion.abspielen
@@ -57,6 +63,28 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
   void initState() {
     super.initState();
     _kachelnAnpassen();
+    PlayerRouteObserver.instance.isPlayerActive.addListener(_sichtbarkeitPruefen);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.of(context);
+    if (_router != router) {
+      _router?.routerDelegate.removeListener(_sichtbarkeitPruefen);
+      _router = router;
+      router.routerDelegate.addListener(_sichtbarkeitPruefen);
+    }
+    _routeOben = ModalRoute.isCurrentOf(context) ?? true;
+    _sichtbarkeitPruefen();
+  }
+
+  void _sichtbarkeitPruefen() {
+    final pfad = _router?.routerDelegate.currentConfiguration.uri.path;
+    final sichtbar = _routeOben && !PlayerRouteObserver.instance.isPlayerActive.value &&
+        (pfad == Destinations.home || (pfad?.startsWith('${Destinations.home}/') ?? false));
+    if (_homeSichtbar == sichtbar) return;
+    _homeSichtbar = sichtbar;
     _timerStellen();
   }
 
@@ -68,7 +96,6 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
       final vorher = oldWidget.banner?.titel;
       final id = vorher != null && _aktuell < vorher.length ? vorher[_aktuell].id : null;
       _aktuell = math.max(0, _titel.indexWhere((t) => t.id == id));
-      _markierungen.removeWhere((key, _) => !_ausstehend.contains(key));
       if (_titel.isEmpty) _bannerFokussiert = false;
       _timerStellen();
     }
@@ -86,19 +113,21 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
   void _timerStellen() {
     _timer?.cancel();
     final banner = widget.banner;
-    if (banner == null || !banner.autoplay || _bannerFokussiert || _titel.length < 2) {
+    if (!aimflixThemeAktiv || !_homeSichtbar || banner == null ||
+        !banner.autoplay || _bannerFokussiert || _titel.length < 2) {
       return;
     }
     _timer = Timer(banner.intervall, () => _wechsel(1));
   }
 
   void _wechsel(int schritt) {
-    if (_titel.length < 2) return;
+    if (!aimflixThemeAktiv || !_homeSichtbar || _titel.length < 2) return;
     setState(() => _aktuell = (_aktuell + schritt) % _titel.length);
     _timerStellen();
   }
 
   KeyEventResult _bannerTaste(_Aktion a, LogicalKeyboardKey key) {
+    final oben = a == _Aktion.favorit || a == _Aktion.gesehen;
     if (key.isLeftKey || key.isRightKey) {
       final schritt = key.isRightKey ? 1 : -1;
       final ziel = a.index + schritt;
@@ -107,8 +136,12 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
       } else {
         _fokus(_Aktion.values[ziel]).requestFocus();
       }
+    } else if (key.isUpKey && !oben) {
+      _fokus(_Aktion.favorit).requestFocus();
     } else if (key.isUpKey && widget.onHoch != null) {
       widget.onHoch!();
+    } else if (key.isDownKey && oben) {
+      _fokus(_Aktion.abspielen).requestFocus();
     } else if (key.isDownKey && _kachelFokus.isNotEmpty) {
       _kachelFokus.first.requestFocus();
     } else {
@@ -133,19 +166,30 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
     return KeyEventResult.handled;
   }
 
-  bool _markiert(AimflixBannerTitel t, _Aktion a) =>
-      _markierungen[(t.id, a)] ?? (a == _Aktion.favorit ? t.isFavorite : t.isPlayed);
+  bool _markiert(AimflixBannerTitel t, _Aktion a) {
+    final lokal = _markierungen[(t.id, a)];
+    if (lokal != null) return lokal;
+    if (a == _Aktion.favorit) return userDataSync.favoriteFor(t.id) ?? t.isFavorite;
+    // UserDataSync ergänzt Played anhand der Item-ID, auch bei einer Teiländerung.
+    return userDataSync.apply(AggregatedItem(
+      id: t.id,
+      serverId: '',
+      rawData: {'UserData': {'Played': t.isPlayed}},
+    )).isPlayed;
+  }
 
   Future<void> _umschalten(AimflixBannerTitel t, _Aktion a) async {
     final key = (t.id, a);
+    final ausstehend = _markierungen.containsKey(key);
     var bestaetigt = _markiert(t, a);
     setState(() => _markierungen[key] = !bestaetigt);
-    if (!_ausstehend.add(key)) return;
+    if (ausstehend) return;
     try {
       final repo = GetIt.instance<ItemMutationRepository>();
       // Weitere Tastendrücke ändern die Anzeige sofort. Pro Markierung
       // schreibt immer nur ein Aufruf, bis der Server die letzte Wahl kennt.
-      while (_markierungen[key] != bestaetigt) {
+      final sitzung = userDataSync.session;
+      while (sitzung == userDataSync.session && _markierungen[key] != bestaetigt) {
         final ziel = _markierungen[key]!;
         if (a == _Aktion.favorit) {
           await repo.setFavorite(t.id, isFavorite: ziel);
@@ -155,14 +199,16 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
         bestaetigt = ziel;
       }
     } catch (_) {
-      if (mounted) setState(() => _markierungen[key] = bestaetigt);
+      // Nach einem Fehler zeigt der Kopf wieder den synchronisierten Stand.
     } finally {
-      _ausstehend.remove(key);
+      if (mounted) setState(() => _markierungen.remove(key));
     }
   }
 
   @override
   void dispose() {
+    _router?.routerDelegate.removeListener(_sichtbarkeitPruefen);
+    PlayerRouteObserver.instance.isPlayerActive.removeListener(_sichtbarkeitPruefen);
     _timer?.cancel();
     for (final node in [..._knoepfe, ..._kachelFokus]) {
       node.dispose();
@@ -172,6 +218,7 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
 
   @override
   Widget build(BuildContext context) {
+    if (!aimflixThemeAktiv) return const SizedBox.shrink();
     final mitBanner = _titel.isNotEmpty;
     if (!mitBanner && widget.kacheln.isEmpty) return const SizedBox.shrink();
     final bildschirm = MediaQuery.sizeOf(context);
@@ -250,7 +297,10 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
                       ),
               ),
               SizedBox(height: 12 * s),
-              _angaben(t, s),
+              ListenableBuilder(
+                listenable: userDataSync,
+                builder: (_, _) => _angaben(t, s),
+              ),
               if (t.tagline?.trim().isNotEmpty == true)
                 Padding(
                   padding: EdgeInsets.only(top: 8 * s),

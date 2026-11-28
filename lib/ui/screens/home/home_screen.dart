@@ -201,66 +201,51 @@ class _HomeShellState extends State<_HomeShell>
   bool _lastCanReachServer = true;
   late final HomeViewModel _viewModel;
 
-  // aimflix: Jeder vollständige Home-Ladevorgang erhält eigene Sammlungen und Kacheln.
+  // aimflix: Sanfte Home-Reloads nutzen den Speicher der aktuellen Sitzung.
   bool _aimflixHomeLaedt = false;
-  // aimflix: Erst nach beiden Antworten darf eine leere Kopfzeile den Startfokus abgeben.
-  bool _aimflixKopfLaedt = false;
-  int _aimflixLadevorgang = 0;
 
   void _onAimflixHomeLoad() {
-    final laedt = _viewModel.isLoading;
-    if (laedt == _aimflixHomeLaedt) return;
-    _aimflixHomeLaedt = laedt;
-    if (!laedt) return;
-    final vorgang = ++_aimflixLadevorgang;
-    // aimflix: Beim Sitzungswechsel auch das Banner des alten Profils verwerfen.
-    aimflixBanner.value = null;
-    aimflixKacheln.value = const [];
-    _viewModel.setAimflixRows(const []);
-    if (aimflixThemeAktiv) unawaited(_ladeAimflixReihen(vorgang));
-  }
-
-  Future<void> _ladeAimflixReihen(int vorgang) async {
-    // aimflix: Beide Quellen unabhängig anzeigen, auch wenn der Sammlungsabruf scheitert.
-    setState(() => _aimflixKopfLaedt = true);
-    Future<void>? bannerAnfrage;
-    try {
-      final client = GetIt.instance<MediaServerClient>();
-      final factory = GetIt.instance<MediaServerClientFactory>();
-      final serverId = factory.serverIdOf(client);
-      final userId = client.userId;
-      if (userId == null || userId.isEmpty) return;
-      final profilId = clientProfileId(client);
-      bool nochAktuell() =>
-          mounted &&
-          aimflixThemeAktiv &&
-          vorgang == _aimflixLadevorgang &&
-          // aimflix: Beim Abmelden kann der aktive Client bereits abgemeldet sein.
-          GetIt.instance.isRegistered<MediaServerClient>() &&
-          identical(client, GetIt.instance<MediaServerClient>()) &&
-          client.userId == userId &&
-          factory.serverIdOf(client) == serverId &&
-          clientProfileId(client) == profilId;
-
-      // aimflix: Featured parallel zur Reihenkonfiguration für genau diese Sitzung abrufen.
-      bannerAnfrage = aimflixBannerLaden(client).then((banner) {
-        if (nochAktuell()) aimflixBanner.value = banner;
-      });
-      final konfig = await AimflixReihenKonfig.laden();
-      if (!nochAktuell()) return;
-      final daten = await AimflixReihenLader(client, serverId, konfig).laden();
-      if (!nochAktuell()) return;
-      aimflixKacheln.value = daten.kacheln;
-      _viewModel.setAimflixRows(daten.reihen);
-    } catch (_) {
-      // Ein fehlgeschlagener Sammlungsabruf blockiert Moonfins Home-Reihen nicht.
-    } finally {
-      // aimflix: Ohne Banner und Kacheln übernimmt nach dem Laden die erste Home-Reihe.
-      await bannerAnfrage;
-      if (mounted && vorgang == _aimflixLadevorgang) {
-        setState(() => _aimflixKopfLaedt = false);
-      }
+    final neuerLauf = _viewModel.isLoading && !_aimflixHomeLaedt;
+    _aimflixHomeLaedt = _viewModel.isLoading;
+    final start = _viewModel.aimflixStart;
+    if (start.sitzung == null && (!aimflixThemeAktiv || !_aimflixHomeLaedt)) return;
+    final di = GetIt.instance;
+    if (!di.isRegistered<MediaServerClient>()) {
+      start.wechsleSitzung(null);
+      return;
     }
+    final client = di<MediaServerClient>();
+    final userId = client.userId;
+    if (userId == null || userId.isEmpty) {
+      start.wechsleSitzung(null);
+      return;
+    }
+    if (!di.isRegistered<MediaServerClientFactory>()) return;
+    final factory = di<MediaServerClientFactory>();
+    final serverId = factory.serverIdOf(client);
+    final profilId = clientProfileId(client);
+    final schluessel = '$serverId|$userId|${profilId ?? ''}';
+    if (!neuerLauf && start.sitzung == schluessel) return;
+    start.wechsleSitzung(schluessel);
+    if (!aimflixThemeAktiv || !_aimflixHomeLaedt) return;
+
+    // aimflix: Auch während eines Profilwechsels dürfen nur passende Antworten ankommen.
+    bool nochAktuell() =>
+        aimflixThemeAktiv &&
+        di.isRegistered<MediaServerClient>() &&
+        identical(client, di<MediaServerClient>()) &&
+        client.userId == userId &&
+        factory.serverIdOf(client) == serverId &&
+        clientProfileId(client) == profilId;
+    unawaited(start.laden(
+      nochAktuell: nochAktuell,
+      ladeBanner: () => aimflixBannerLaden(client),
+      ladeReihen: () async {
+        final konfig = await AimflixReihenKonfig.laden();
+        if (!nochAktuell()) return null;
+        return AimflixReihenLader(client, serverId, konfig).laden();
+      },
+    ));
   }
 
   /// Counts returns to Home, so a quick second return can tell an earlier
@@ -751,8 +736,6 @@ class _HomeShellState extends State<_HomeShell>
                     child: _ContentRows(
                       key: _contentRowsKey,
                       viewModel: _viewModel,
-                      // aimflix: Den Fokus erst vergeben, wenn sein Ziel feststeht.
-                      aimflixKopfLaedt: _aimflixKopfLaedt,
                       mediaBarViewModel: _viewModel.mediaBarViewModel,
                       prefs: _userPrefs,
                       selectedItemNotifier: _selectedItemNotifier,
@@ -807,8 +790,6 @@ class _HomeShellState extends State<_HomeShell>
 }
 
 class _ContentRows extends StatefulWidget {
-  // aimflix: Ein noch ladender Kopf kann weiterhin das erste Fokusziel liefern.
-  final bool aimflixKopfLaedt;
   final HomeViewModel viewModel;
   final MediaBarViewModel mediaBarViewModel;
   final UserPreferences prefs;
@@ -822,8 +803,6 @@ class _ContentRows extends StatefulWidget {
   final ValueChanged<bool>? onScrolledToTopChanged;
 
   const _ContentRows({
-    // aimflix: Den Ladestand der gemeinsamen Kopfzeile berücksichtigen.
-    required this.aimflixKopfLaedt,
     super.key,
     required this.viewModel,
     required this.mediaBarViewModel,
@@ -855,7 +834,8 @@ class _ContentRowsState extends State<_ContentRows>
   FocusNode? _aimflixRuecksprung;
   double _aimflixKopfHoehe = 0;
   bool get _aimflixHatKopf =>
-      aimflixBanner.value != null || aimflixKacheln.value.isNotEmpty;
+      widget.viewModel.aimflixStart.banner.value != null ||
+      widget.viewModel.aimflixStart.kacheln.value.isNotEmpty;
   final _playbackManager = GetIt.instance<PlaybackManager>();
   final _audioArbiter = GetIt.instance<PlaybackArbiter>();
   // The playback module only registers a Media3 backend on some platforms, so
@@ -3196,6 +3176,11 @@ class _ContentRowsState extends State<_ContentRows>
 
       // aimflix: Das konkrete Ziel einmal anfordern, bevor der Fokuswechsel wirksam wird.
       if (aimflixThemeAktiv) {
+        // aimflix: Auch zwischen Anforderung und Frame kann der Nutzer eine Reihe wählen.
+        if (!force && _hasEverFocusedHomeContent) {
+          _initialFocusResolved = true;
+          return;
+        }
         if ((force || !_initialFocusResolved) && _mayRestoreHomeFocus()) {
           _initialFocusResolved = _aimflixKopfFokussieren();
         }
@@ -3753,7 +3738,13 @@ class _ContentRowsState extends State<_ContentRows>
 
     // aimflix: Ein vorhandener Banner hat Vorrang, sonst auf Kacheln oder Reihen warten.
     if (aimflixThemeAktiv) {
-      if (aimflixBanner.value == null && widget.aimflixKopfLaedt) return;
+      // aimflix: Ein später geladener Kopf lässt den Fokus in der gewählten Reihe.
+      if (_hasEverFocusedHomeContent) {
+        _initialFocusResolved = true;
+        return;
+      }
+      final start = widget.viewModel.aimflixStart;
+      if (start.banner.value == null && start.laedt) return;
       if (_aimflixHatKopf) {
         _requestMediaBarFocus();
         return;
@@ -5092,9 +5083,9 @@ class _ContentRowsState extends State<_ContentRows>
                       // aimflix: Der eigene Kopf übernimmt Moonfins Listenplatz und Fokusübergänge.
                       if (aimflixThemeAktiv) {
                         return ValueListenableBuilder<AimflixBanner?>(
-                          valueListenable: aimflixBanner,
+                          valueListenable: widget.viewModel.aimflixStart.banner,
                           builder: (_, banner, _) => ValueListenableBuilder<List<AimflixKachel>>(
-                            valueListenable: aimflixKacheln,
+                            valueListenable: widget.viewModel.aimflixStart.kacheln,
                             builder: (context, kacheln, _) {
                               _aimflixKopfMessen(context);
                               return Focus(
@@ -5119,6 +5110,8 @@ class _ContentRowsState extends State<_ContentRows>
                                   kacheln: kacheln,
                                   abspielenFokus: _aimflixAbspielenFokus,
                                   onHoch: NavigationLayout.focusNavbar,
+                                  // aimflix: Laufende Markierungen gehören zum angezeigten Profil.
+                                  key: ValueKey(widget.viewModel.aimflixStart.sitzung),
                                 ),
                               );
                             },
