@@ -54,6 +54,9 @@ import '../../util/focus/input_mode_tracker.dart';
 import '../navigation/app_router.dart';
 import 'adaptive/sf_symbol.dart';
 import 'user_avatar_image.dart';
+import '../../aimflix/aimflix_theme.dart'; // aimflix: Leiste nach aktivem Theme wählen.
+
+part '../../aimflix/aimflix_top_toolbar.dart'; // aimflix: Eigenes Layout getrennt halten.
 
 const _kToolbarHeightTV = 95.0;
 const _kToolbarHeightDesktop = 80.0;
@@ -381,6 +384,8 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     if (a.length != b.length) return false;
     for (int i = 0; i < a.length; i++) {
       if (a[i].id != b[i].id) return false;
+      // aimflix: Text und Ziel können sich bei gleicher Bibliotheks-ID ändern.
+      if (aimflixThemeAktiv && _aimflixLibraryChanged(a[i], b[i])) return false;
     }
     return true;
   }
@@ -643,6 +648,15 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    // aimflix: Die ganze Leiste einschließlich TV-Overscan erhält den LG-Hintergrund.
+    final toolbar = _buildToolbar(context);
+    return aimflixThemeAktiv
+        ? Material(color: aimflixThemeSpec.colors.background, child: toolbar)
+        : toolbar;
+  }
+
+  // aimflix: Fokus, Overscan und Musikleiste mit Moonfin teilen.
+  Widget _buildToolbar(BuildContext context) {
     final isTV = PlatformDetection.useLeanbackUi;
     final isMobile = PlatformDetection.useMobileUi;
     final size = MediaQuery.sizeOf(context);
@@ -798,6 +812,10 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // aimflix: Die Mitte bekommt genau den Platz zwischen Wortmarke und Werkzeugen.
+                if (aimflixThemeAktiv)
+                  _aimflixRow(toolbarHeight - (vPad * 2))
+                else
                 FocusTraversalGroup(
                   policy: WidgetOrderTraversalPolicy(),
                   child: isLandscape
@@ -858,6 +876,8 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   }
 
   Widget _buildStart() {
+    // aimflix: Links steht die Wortmarke.
+    if (aimflixThemeAktiv) return _aimflixStart();
     return FocusTraversalOrder(
       order: const NumericFocusOrder(0),
       child: Row(
@@ -975,6 +995,8 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   }
 
   Widget _buildCenter() {
+    // aimflix: Textnavigation mit den Bibliotheken des Servers.
+    if (aimflixThemeAktiv) return _aimflixCenter();
     final isNeon = ThemeRegistry.active.id == ThemeRegistry.neonPulseId;
     final showShuffle = _prefs.get(UserPreferences.showShuffleButton);
     final showGenres = _prefs.get(UserPreferences.showGenresButton);
@@ -1460,6 +1482,13 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   }
 
   Widget _buildEnd() {
+    // aimflix: Suche, Profil und Einstellungen stehen neben der Uhr.
+    if (aimflixThemeAktiv) return _aimflixEnd();
+    return _buildClock();
+  }
+
+  // aimflix: Beide Leisten teilen Uhrformat, Sichtbarkeit und Aktualisierung.
+  Widget _buildClock() {
     final clockBehavior = _prefs.get(UserPreferences.clockBehavior);
     final showClock =
         clockBehavior == ClockBehavior.always ||

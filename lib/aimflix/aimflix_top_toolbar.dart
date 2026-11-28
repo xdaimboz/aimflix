@@ -1,0 +1,315 @@
+part of '../ui/widgets/top_toolbar.dart';
+
+/// Bibliothek und Favoriten zeichnen ihren eigenen Seitenkopf. Bei oben
+/// fixierter Navigation reserviert NavigationLayout selbst nur die Musikzeile.
+GoRouterWidgetBuilder aimflixSeitenBuilder({
+  required GoRouterWidgetBuilder builder,
+}) {
+  return (context, state) {
+    final page = builder(context, state);
+    if (!aimflixThemeAktiv) return page;
+    final prefs = GetIt.instance<UserPreferences>();
+    return NavigationLayout(
+      activeRoute: state.fullPath == Destinations.allFavorites
+          ? Destinations.allFavorites
+          : state.uri.toString(),
+      pinTopToolbar: true,
+      child: ListenableBuilder(
+        listenable: prefs,
+        child: page,
+        builder: (context, child) {
+          final position = NavigationLayout.sanitizeNavbarPosition(
+            prefs.get(UserPreferences.navbarPosition),
+          );
+          if (position != NavbarPosition.top) return child!;
+          return SafeArea(
+            left: false,
+            right: false,
+            bottom: false,
+            child: Padding(
+              padding: EdgeInsets.only(top: TopToolbar.baseHeightFor(context)),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  };
+}
+
+extension on _TopToolbarState {
+  bool _aimflixLibraryChanged(AggregatedLibrary a, AggregatedLibrary b) =>
+      a.serverId != b.serverId ||
+      a.collectionType != b.collectionType ||
+      a.name != b.name;
+
+  Widget _aimflixRow(double height) {
+    return SizedBox(
+      height: height,
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (_, event) {
+            final key = event.logicalKey;
+            if (!event.isActionable || !(key.isLeftKey || key.isRightKey)) {
+              return KeyEventResult.ignored;
+            }
+            // Ein abgeschnittener Textpunkt kann auf dem Bildschirm dieselbe
+            // x-Position wie die Werkzeuge haben. Die explizite Reihenfolge
+            // gilt auch für später geladene Bibliotheken.
+            final forward = key.isRightKey ==
+                (Directionality.of(context) == TextDirection.ltr);
+            final current = FocusManager.instance.primaryFocus;
+            if (forward && current != _settingsFocus) current?.nextFocus();
+            if (!forward && current != _homeFocus) current?.previousFocus();
+            return KeyEventResult.handled;
+          },
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                SizedBox(
+                  width: math.min(120.0, constraints.maxWidth * 0.15),
+                  child: _buildStart(),
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: _buildCenter()),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.44,
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: _buildEnd()),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _aimflixStart() => Image.asset(
+    'assets/images/logo_and_text.png',
+    fit: BoxFit.contain,
+    semanticLabel: 'AIMFLIX',
+  );
+
+  AggregatedLibrary? _aimflixActiveLibrary(List<AggregatedLibrary> libraries) {
+    final active = Uri.tryParse(widget.activeRoute ?? '');
+    if (active == null) return null;
+    var server = active.queryParameters['serverId'];
+    final matches = libraries.where((lib) {
+      final route = libraryRoute(lib.id, lib.collectionType, lib.name);
+      return Uri.parse(route).path == active.path &&
+          (server == null || server == lib.serverId);
+    }).toList();
+    if (matches.length <= 1) return matches.firstOrNull;
+    // Ein Link ohne Server-ID öffnet die Bibliothek auf dem aktiven Server.
+    if (server == null && GetIt.instance.isRegistered<MediaServerClient>()) {
+      server = GetIt.instance<MediaServerClientFactory>().serverIdOf(
+        GetIt.instance<MediaServerClient>(),
+      );
+    }
+    return matches.where((lib) => lib.serverId == server).firstOrNull;
+  }
+
+  void _aimflixNavigate(String route) {
+    if (!_isActive(route)) context.navigateTopLevel(route);
+  }
+
+  Widget _aimflixCenter() {
+    final libraries = _navLibraries;
+    final activeLibrary = _aimflixActiveLibrary(libraries);
+    var order = 0.0;
+    final showSeerr = !_kidsMode &&
+        _prefs.get(UserPreferences.showSeerrButton) &&
+        GetIt.instance<PluginSyncService>().seerrAvailable;
+    return Center(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _AimflixButton(
+              label: 'Startseite',
+              order: order++,
+              focusNode: _homeFocus,
+              active: _isActive(Destinations.home),
+              onPressed: () {
+                if (_isActive(Destinations.home)) {
+                  homeRefreshBus.request(newMediaBar: true);
+                  return;
+                }
+                homeRefreshBus.requestAfterNavigation();
+                context.go(Destinations.home);
+              },
+            ),
+            for (final lib in libraries)
+              _AimflixButton(
+                key: ValueKey((lib.serverId, lib.id)),
+                label: lib.name,
+                order: order++,
+                active: identical(lib, activeLibrary),
+                onPressed: () => _openLibrary(lib),
+              ),
+            _AimflixButton(
+              label: 'Favoriten',
+              order: order++,
+              active: _isActive(Destinations.allFavorites),
+              onPressed: () => _aimflixNavigate(Destinations.allFavorites),
+            ),
+            if (showSeerr)
+              _AimflixButton(
+                label: 'Anfragen',
+                order: order,
+                active: _isActive(Destinations.seerrDiscover),
+                onPressed: () => _aimflixNavigate(Destinations.seerrDiscover),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _aimflixEnd() {
+    final searchOrder = (_navLibraries.length + 3).toDouble();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _AimflixButton(
+          label: 'Suche',
+          order: searchOrder,
+          active: _isActive(Destinations.search),
+          icon: Icons.search_rounded,
+          onPressed: () => _aimflixNavigate(Destinations.search),
+        ),
+        _AimflixButton(
+          label: 'Profil',
+          order: searchOrder + 1,
+          focusNode: _avatarFocus,
+          onPressed: _showUserMenu,
+          child: ClipOval(
+            child: SizedBox.square(
+              dimension: 28,
+              child: ColoredBox(
+                color: aimflixThemeSpec.colors.background,
+                child: UserAvatarImage(
+                  url: _userImageUrl,
+                  size: 28,
+                  fallback: _avatarFallback(),
+                ),
+              ),
+            ),
+          ),
+        ),
+        _AimflixButton(
+          label: 'Einstellungen',
+          order: searchOrder + 2,
+          icon: Icons.settings_rounded,
+          focusNode: _settingsFocus,
+          onPressed: () async {
+            await SettingsPanel.open(context, const SettingsSidePanel());
+            if (mounted) _settingsFocus.requestFocus();
+          },
+        ),
+        const SizedBox(width: 8),
+        _buildClock(),
+      ],
+    );
+  }
+}
+
+class _AimflixButton extends StatelessWidget {
+  const _AimflixButton({
+    super.key,
+    required this.label,
+    required this.order,
+    required this.onPressed,
+    this.focusNode,
+    this.active = false,
+    this.icon,
+    this.child,
+  });
+
+  final String label;
+  final double order;
+  final VoidCallback onPressed;
+  final FocusNode? focusNode;
+  final bool active;
+  final IconData? icon;
+  final Widget? child;
+
+  bool get _textButton => icon == null && child == null;
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusTraversalOrder(
+      order: NumericFocusOrder(order),
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        excludeSemantics: true,
+        onTap: onPressed,
+        child: Focus(
+          focusNode: focusNode,
+          // Nach dem Sprung aus dem Seiteninhalt muss Startseite sichtbar sein.
+          onFocusChange: focusNode != null && _textButton
+              ? (focused) {
+                  if (focused) Scrollable.ensureVisible(context);
+                }
+              : null,
+          onKeyEvent: (_, event) {
+            if (!isActivateKey(event)) return KeyEventResult.ignored;
+            onPressed();
+            return KeyEventResult.handled;
+          },
+          child: Builder(builder: _buildPill),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPill(BuildContext context) {
+    final focused = Focus.of(context).hasPrimaryFocus;
+    final foreground = focused
+        ? Colors.black
+        : active ? Colors.white : Colors.white70;
+    final background = focused
+        ? Colors.white
+        : active ? const Color(0x33FFFFFF) : Colors.transparent;
+
+    final content = child ??
+        (icon != null
+            ? Icon(icon, size: 24, color: foreground)
+            : Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ));
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: Container(
+          height: 38,
+          constraints: const BoxConstraints(maxWidth: 180),
+          padding: EdgeInsets.symmetric(horizontal: _textButton ? 12 : 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            color: background,
+          ),
+          child: Center(widthFactor: 1, child: content),
+        ),
+      ),
+    );
+  }
+}

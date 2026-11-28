@@ -11,6 +11,7 @@ import '../../data/services/connectivity_service.dart';
 import '../../data/services/remote_search_session.dart';
 import '../../data/services/retro_artwork/retro_artwork_activity_gate.dart';
 import '../../di/injection.dart';
+import '../widgets/top_toolbar.dart' show aimflixSeitenBuilder; // aimflix: Leiste für eigenständige Browse-Seiten.
 import '../../playback/apple_player_ui.dart';
 import '../../playback/external_player_policy.dart';
 import '../../aimflix/aimflix_config.dart'; // aimflix: Assistent überspringen
@@ -362,6 +363,8 @@ final appRouter = GoRouter(
     // Browsing
     GoRoute(
       path: Destinations.libraryBrowse,
+      // aimflix: Den vorhandenen Builder mit der TV-Leiste umgeben.
+      builder: aimflixSeitenBuilder(
       builder: (context, state) {
         final libraryId = state.pathParameters['libraryId']!;
         final typesParam = state.uri.queryParameters['types'];
@@ -376,6 +379,7 @@ final appRouter = GoRouter(
           favoritesOnly: state.uri.queryParameters['favorites'] == '1',
         );
       },
+      ), // aimflix: Unterrouten behalten ihren eigenen Seitenaufbau.
       routes: [
         GoRoute(
           path: 'genres',
@@ -416,7 +420,10 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: Destinations.allFavorites,
+      // aimflix: Auch die Favoriten erhalten den gemeinsamen Seitenrahmen.
+      builder: aimflixSeitenBuilder(
       builder: (context, state) => const FavoritesScreen(),
+      ), // aimflix: Ende des Seitenrahmens.
     ),
     GoRoute(
       path: Destinations.folderBrowse,
