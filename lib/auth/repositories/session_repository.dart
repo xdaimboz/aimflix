@@ -60,6 +60,10 @@ import '../../playback/headless_session_bootstrap.dart';
 import '../../playback/last_playback_session_store.dart';
 import '../../playback/media_browse_service.dart';
 import '../../preference/preference_constants.dart';
+// aimflix: Auch weitere Profile auf demselben TV erhalten die Startvorgaben.
+import '../../aimflix/aimflix_config.dart';
+import '../../aimflix/aimflix_sprache.dart';
+import '../../aimflix/aimflix_vorgaben.dart';
 import '../../preference/user_preferences.dart';
 import '../../syncplay/syncplay_manager.dart';
 import '../../util/fullscreen_helper.dart';
@@ -528,6 +532,17 @@ class SessionRepository {
         );
         await _authStore.putUser(updatedUser);
         _userRepository.setCurrentUser(updatedUser);
+      }
+
+      // aimflix: Vorgaben und Oberflächensprache auch für weitere Profile setzen.
+      if (kAimflix && GetIt.instance.isRegistered<UserPreferences>()) {
+        final prefs = GetIt.instance<UserPreferences>();
+        if (prefs.activeProfileScopeSuffix() == '${serverId}_${user.id}') {
+          await Future.wait([
+            aimflixSpracheFestlegen(prefs),
+            aimflixVorgabenSetzen(prefs),
+          ]);
+        }
       }
 
       // init language prefs if not already set

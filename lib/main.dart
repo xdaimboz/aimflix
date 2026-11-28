@@ -15,6 +15,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'aimflix/aimflix_config.dart'; // aimflix
 import 'aimflix/aimflix_sprache.dart'; // aimflix
+import 'aimflix/aimflix_vorgaben.dart'; // aimflix: TV-Startvorgaben
 import 'app.dart';
 import 'data/models/aggregated_item.dart';
 import 'background/watch_next_background.dart' as watch_next_bg;
@@ -1019,6 +1020,8 @@ void main() async {
   await ThemeStoreService(
     GetIt.instance<StoragePathService>(),
   ).loadAndRegister();
+  // aimflix: Theme vor der ersten Auflösung registrieren und TV-Vorgaben setzen.
+  if (kAimflix) await aimflixVorgabenSetzen(prefs);
 
   if (PlatformDetection.isDesktop) {
     await _restoreWindowGeometry();

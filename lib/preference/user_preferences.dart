@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:server_core/server_core.dart' hide ImageType;
 
+import '../aimflix/aimflix_config.dart'; // aimflix: freie Sprachwahl beim ersten Login
 import '../data/models/aggregated_item.dart';
 import '../data/models/series_track_preference.dart';
 import '../playback/audio_capability_profile.dart';
@@ -289,6 +290,8 @@ class UserPreferences extends ChangeNotifier {
   }
 
   void _migrateDefaultAudioLanguagePreference() {
+    // aimflix: Ohne Altwahl muss der Login die Wiedergabesprache noch setzen können.
+    if (kAimflix && !containsPreference(defaultAudioLanguage)) return;
     final current = get(defaultAudioLanguage).trim();
     _setIfMissing(defaultAudioLanguage, current.isNotEmpty ? current : 'auto');
   }
@@ -359,6 +362,15 @@ class UserPreferences extends ChangeNotifier {
     _store.set(effective, true);
   }
 
+  // aimflix: Die Oberflächensprache ist auch die Basis für Wiedergabesprachen.
+  String get _playbackLanguageIso3 {
+    final override = get(languageOverride);
+    final language = override == 'system'
+        ? ui.PlatformDispatcher.instance.locale.languageCode
+        : override;
+    return toIso3Language(normalizeLanguage(language));
+  }
+
   /// Initialize local language preferences from the current server's
   /// [UserConfiguration].  This will not overwrite explicitly set preferences,
   ///  only keys that are missing.
@@ -378,22 +390,21 @@ class UserPreferences extends ChangeNotifier {
       return;
     }
 
-    final sysIso3 = toIso3Language(
-      normalizeLanguage(ui.PlatformDispatcher.instance.locale.languageCode),
-    );
+    // aimflix: Ohne Serversprache gilt die eingestellte Oberflächensprache.
+    final fallbackLanguage = _playbackLanguageIso3;
 
     // defaultAudioLanguage
     final serverAudio = config.audioLanguagePreference;
     final audioToSet = (serverAudio != null && serverAudio.isNotEmpty)
         ? serverAudio.toLowerCase()
-        : sysIso3; // fallback to system language
+        : fallbackLanguage;
     _setIfMissing(defaultAudioLanguage, audioToSet);
 
     // defaultSubtitleLanguage
     final serverSubtitle = config.subtitleLanguagePreference;
     final subToSet = (serverSubtitle != null && serverSubtitle.isNotEmpty)
         ? serverSubtitle.toLowerCase()
-        : sysIso3; // fallback to system language
+        : fallbackLanguage;
     _setIfMissing(defaultSubtitleLanguage, subToSet);
 
     // subtitleMode
@@ -923,9 +934,8 @@ class UserPreferences extends ChangeNotifier {
         await set(defaultSubtitleLanguage, '');
       } else if (prevMode == SubtitleMode.none &&
           !containsPreference(defaultSubtitleLanguage, scopedOnly: true)) {
-        final sysLang = ui.PlatformDispatcher.instance.locale.languageCode;
-        final iso3 = toIso3Language(normalizeLanguage(sysLang));
-        await set(defaultSubtitleLanguage, iso3);
+        // aimflix: Beim Einschalten dieselbe Sprachbasis wie beim Login nutzen.
+        await set(defaultSubtitleLanguage, _playbackLanguageIso3);
       }
     }
 

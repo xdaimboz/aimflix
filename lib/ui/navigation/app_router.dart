@@ -13,6 +13,7 @@ import '../../data/services/retro_artwork/retro_artwork_activity_gate.dart';
 import '../../di/injection.dart';
 import '../../playback/apple_player_ui.dart';
 import '../../playback/external_player_policy.dart';
+import '../../aimflix/aimflix_config.dart'; // aimflix: Assistent überspringen
 import '../../preference/user_preferences.dart';
 import '../../preference/preference_constants.dart';
 import '../../util/game_cores.dart';
@@ -101,6 +102,8 @@ const _authRoutes = {
 /// answers false for anything it can't decide cheaply, since letting somebody
 /// through to Home costs nothing next to stranding them outside it.
 bool _shouldRunSetupWizard() {
+  // aimflix: Der TV ist mit den Startvorgaben eingerichtet.
+  if (kAimflix) return false;
   try {
     final client = SetupWizardGate.activeClient();
     if (client == null) return false;
