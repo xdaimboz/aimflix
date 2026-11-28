@@ -29,6 +29,8 @@ import '../../../util/focus/dpad_keys.dart';
 import '../../../util/focus/grid_focus_node_mixin.dart';
 import '../../../util/focus/grid_section_target.dart';
 import '../../../util/platform_detection.dart';
+import '../../../aimflix/aimflix_theme.dart'; // aimflix: Hoch fuehrt in die Leiste
+import '../../widgets/navigation_layout.dart'; // aimflix
 import '../../navigation/destinations.dart';
 import '../../navigation/route_lifecycle_observer.dart';
 import '../../widgets/alphabet_scrub_rail.dart';
@@ -506,6 +508,11 @@ class _LibraryBrowseScreenState extends State<LibraryBrowseScreen>
   /// where Up, Down and Right move on through the panel and out to the grid.
   KeyEventResult _onTvSearchKey(FocusNode node, KeyEvent event) {
     if (!event.isActionable) return KeyEventResult.ignored;
+    // aimflix: Ueber dem Feld steht die Leiste, Hoch fuehrt dorthin.
+    if (aimflixThemeAktiv && event.logicalKey.isUpKey &&
+        NavigationLayout.focusNavbar()) {
+      return KeyEventResult.handled;
+    }
     final key = event.logicalKey;
     switch (_prefs.get(UserPreferences.libraryStyle)) {
       case LibraryStyle.modern:
