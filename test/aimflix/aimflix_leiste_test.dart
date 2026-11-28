@@ -138,7 +138,7 @@ class _Background extends Fake implements BackgroundService {
 
 class _Ratings extends Fake implements MdbListRepository {}
 
-Future<void> _pump(
+Future<GoRouter> _pump(
   WidgetTester tester, {
   String activeRoute = Destinations.home,
   String location = '/',
@@ -167,6 +167,7 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  return router;
 }
 
 BoxDecoration _pill(WidgetTester tester, Finder label) =>
@@ -338,6 +339,63 @@ void main() {
       await tester.pumpAndSettle();
       check(point);
     }
+  });
+
+  testWidgets('Kindermodus zeigt keine Bibliotheken', (tester) async {
+    await GetIt.instance<UserPreferences>().set(
+      UserPreferences.kidsModeEnabled, true,
+    );
+    await _pump(tester);
+    expect(find.text('Startseite'), findsOneWidget);
+    expect(find.text('Filme'), findsNothing);
+    expect(find.text('Serien'), findsNothing);
+  });
+
+  testWidgets('Leistenziele ersetzen sich, Zurück führt zur Startseite', (
+    tester,
+  ) async {
+    final router = await _pump(tester, routes: [
+      GoRoute(
+        path: Destinations.libraryBrowse,
+        builder: (_, state) => Scaffold(
+          body: Column(
+            children: [
+              TopToolbar(activeRoute: state.uri.toString()),
+              Text('Seite ${state.uri}'),
+            ],
+          ),
+        ),
+      ),
+    ]);
+    // Sichtbar ist nur die oberste Seite (andere liegen offstage).
+    String ort() {
+      final seiten = find.textContaining('Seite ');
+      if (seiten.evaluate().isEmpty) return '/';
+      return tester.widget<Text>(seiten.last).data!.substring(6);
+    }
+    Future<void> taste(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    NavigationLayout.focusNavbar();
+    await tester.pumpAndSettle();
+    await taste(LogicalKeyboardKey.arrowRight); // Serien
+    await taste(LogicalKeyboardKey.select);
+    expect(ort(), '/library/1?serverId=b');
+
+    NavigationLayout.focusNavbar();
+    await tester.pumpAndSettle();
+    await taste(LogicalKeyboardKey.arrowRight); // Serien, schon aktiv
+    await taste(LogicalKeyboardKey.select);
+    expect(ort(), '/library/1?serverId=b');
+    await taste(LogicalKeyboardKey.arrowRight); // Filme
+    await taste(LogicalKeyboardKey.select);
+    expect(ort(), '/library/1?serverId=a');
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(ort(), '/');
   });
 
   testWidgets('Moonfin zeigt seine eigenen Toolbar-Knöpfe', (tester) async {

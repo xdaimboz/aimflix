@@ -393,6 +393,13 @@ class SessionRepository {
     _userRepository.setCurrentUser(activeUser);
     await _authPrefs.setLastServerId(serverId);
     await _authPrefs.setLastUserId(userId);
+    // aimflix: Vorgaben und Oberflächensprache sofort für das neue Profil,
+    // ohne auf die Server-Antwort zu warten.
+    if (kAimflix && GetIt.instance.isRegistered<UserPreferences>()) {
+      final prefs = GetIt.instance<UserPreferences>();
+      await aimflixSpracheFestlegen(prefs);
+      await aimflixVorgabenSetzen(prefs);
+    }
 
     final shouldPrioritizeInitialSync = !_pluginSyncService
         .isSyncInitializedForServer(client, serverId: serverId);
@@ -532,17 +539,6 @@ class SessionRepository {
         );
         await _authStore.putUser(updatedUser);
         _userRepository.setCurrentUser(updatedUser);
-      }
-
-      // aimflix: Vorgaben und Oberflächensprache auch für weitere Profile setzen.
-      if (kAimflix && GetIt.instance.isRegistered<UserPreferences>()) {
-        final prefs = GetIt.instance<UserPreferences>();
-        if (prefs.activeProfileScopeSuffix() == '${serverId}_${user.id}') {
-          await Future.wait([
-            aimflixSpracheFestlegen(prefs),
-            aimflixVorgabenSetzen(prefs),
-          ]);
-        }
       }
 
       // init language prefs if not already set

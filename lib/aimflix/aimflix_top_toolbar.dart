@@ -115,12 +115,30 @@ extension on _TopToolbarState {
     return matches.where((lib) => lib.serverId == server).firstOrNull;
   }
 
+  // Kindermodus ohne Bibliotheken wie bei Moonfin; Live-TV bleibt drin, weil
+  // die aimflix-Leiste keinen eigenen Live-TV-Knopf hat.
+  List<AggregatedLibrary> get _aimflixLibraries =>
+      _kidsMode ? const [] : librariesForNav(_libraries, false);
+
+  bool get _aimflixAufLeistenziel =>
+      _aimflixActiveLibrary(_aimflixLibraries) != null ||
+      _isActive(Destinations.allFavorites) ||
+      _isActive(Destinations.search) ||
+      _isActive(Destinations.seerrDiscover);
+
+  // Von einem Leistenziel zum nächsten ersetzen statt stapeln: Zurück führt
+  // wie am LG zur Startseite, und alte Raster bleiben nicht im Speicher.
   void _aimflixNavigate(String route) {
-    if (!_isActive(route)) context.navigateTopLevel(route);
+    if (_isActive(route)) return;
+    if (_aimflixAufLeistenziel && !PlatformDetection.isWeb) {
+      GoRouter.of(context).pushReplacement(route);
+    } else {
+      context.navigateTopLevel(route);
+    }
   }
 
   Widget _aimflixCenter() {
-    final libraries = _navLibraries;
+    final libraries = _aimflixLibraries;
     final activeLibrary = _aimflixActiveLibrary(libraries);
     var order = 0.0;
     final showSeerr = !_kidsMode &&
@@ -152,7 +170,16 @@ extension on _TopToolbarState {
                 label: lib.name,
                 order: order++,
                 active: identical(lib, activeLibrary),
-                onPressed: () => _openLibrary(lib),
+                onPressed: identical(lib, activeLibrary)
+                    ? () {}
+                    : () => _aimflixNavigate(
+                        libraryRoute(
+                          lib.id,
+                          lib.collectionType,
+                          lib.name,
+                          serverId: lib.serverId,
+                        ),
+                      ),
               ),
             _AimflixButton(
               label: 'Favoriten',
@@ -174,7 +201,7 @@ extension on _TopToolbarState {
   }
 
   Widget _aimflixEnd() {
-    final searchOrder = (_navLibraries.length + 3).toDouble();
+    final searchOrder = (_aimflixLibraries.length + 3).toDouble();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

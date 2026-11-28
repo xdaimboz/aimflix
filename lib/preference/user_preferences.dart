@@ -390,21 +390,22 @@ class UserPreferences extends ChangeNotifier {
       return;
     }
 
-    // aimflix: Ohne Serversprache gilt die eingestellte Oberflächensprache.
-    final fallbackLanguage = _playbackLanguageIso3;
+    final sysIso3 = kAimflix ? _playbackLanguageIso3 : toIso3Language( // aimflix
+      normalizeLanguage(ui.PlatformDispatcher.instance.locale.languageCode),
+    );
 
     // defaultAudioLanguage
     final serverAudio = config.audioLanguagePreference;
     final audioToSet = (serverAudio != null && serverAudio.isNotEmpty)
         ? serverAudio.toLowerCase()
-        : fallbackLanguage;
+        : sysIso3; // fallback to system language
     _setIfMissing(defaultAudioLanguage, audioToSet);
 
     // defaultSubtitleLanguage
     final serverSubtitle = config.subtitleLanguagePreference;
     final subToSet = (serverSubtitle != null && serverSubtitle.isNotEmpty)
         ? serverSubtitle.toLowerCase()
-        : fallbackLanguage;
+        : sysIso3; // fallback to system language
     _setIfMissing(defaultSubtitleLanguage, subToSet);
 
     // subtitleMode
@@ -934,8 +935,9 @@ class UserPreferences extends ChangeNotifier {
         await set(defaultSubtitleLanguage, '');
       } else if (prevMode == SubtitleMode.none &&
           !containsPreference(defaultSubtitleLanguage, scopedOnly: true)) {
-        // aimflix: Beim Einschalten dieselbe Sprachbasis wie beim Login nutzen.
-        await set(defaultSubtitleLanguage, _playbackLanguageIso3);
+        final sysLang = ui.PlatformDispatcher.instance.locale.languageCode;
+        final iso3 = kAimflix ? _playbackLanguageIso3 : toIso3Language(normalizeLanguage(sysLang)); // aimflix
+        await set(defaultSubtitleLanguage, iso3);
       }
     }
 
