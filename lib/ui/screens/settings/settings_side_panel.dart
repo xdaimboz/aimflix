@@ -14,6 +14,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:server_core/server_core.dart' hide ImageType;
 import 'package:url_launcher/url_launcher.dart';
 
+// aimflix: Eigene Einträge nutzen dieselben Aktionen wie die Leiste.
+import '../../../aimflix/aimflix_config.dart';
+import '../../widgets/shuffle_overlay.dart' show showShuffleOverlay;
 import '../../../data/repositories/poster_badge_repository.dart';
 import '../../../data/services/achievements_service.dart';
 import '../../../data/services/auto_download_service.dart';
@@ -125,6 +128,7 @@ import '../playback/osd_buttons.dart';
 import '../watch_party/watch_together_route.dart';
 import '../../../watch_party/silo_watch_party_manager.dart';
 
+part '../../../aimflix/aimflix_einstellungen_extras.dart'; // aimflix: Extras in Allgemein
 part 'panel/settings_panel_infra.dart';
 part 'panel/settings_search_field.dart';
 part 'panel/settings_search_index.dart';

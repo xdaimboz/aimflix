@@ -543,10 +543,12 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
 
 
     general.screen(keywords: ['language', 'clock', 'input', 'keyboard']),
-    general.leaf('pref_language_override', l10n.interfaceLanguage, keywords: [
-      'locale',
-      'translation',
-    ]),
+    // aimflix: Die feste Oberflächensprache ist keine wählbare Einstellung.
+    if (!kAimflix)
+      general.leaf('pref_language_override', l10n.interfaceLanguage, keywords: [
+        'locale',
+        'translation',
+      ]),
     general.leaf('pref_clock_behavior', l10n.clockDisplay, keywords: ['time']),
     general.leaf(
       'pref_use_24_hour_clock',
@@ -2350,7 +2352,8 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
           keywords: [l10n.calendarRemindMe, 'notifications'],
         ),
     ],
-    if (moonfinPluginOnAnyServer)
+    // aimflix: Der abgeschaltete Einstellungsabgleich entfällt auch in der Suche.
+    if (!kAimflix && moonfinPluginOnAnyServer)
       settingsSync.screen(
         keywords: ['moonbase', 'plugin', 'server sync', 'status', 'profile'],
       ),
@@ -2391,11 +2394,13 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       subtitle: l10n.settingsReportAnIssueSubtitle,
       keywords: ['bug', 'github'],
     ),
-    about.leaf(
-      'run_setup_again',
-      l10n.runSetupAgain,
-      keywords: ['setup', 'wizard', 'first run', 'onboarding', 'quick start'],
-    ),
+    // aimflix: Die Suche bietet denselben Umfang wie die Info-Seite.
+    if (!kAimflix)
+      about.leaf(
+        'run_setup_again',
+        l10n.runSetupAgain,
+        keywords: ['setup', 'wizard', 'first run', 'onboarding', 'quick start'],
+      ),
     diagnostics.screen(keywords: ['logs', 'report', 'debug']),
     diagnostics.leaf(
       'pref_crash_reports_enabled',

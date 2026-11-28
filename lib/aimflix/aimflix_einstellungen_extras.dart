@@ -1,0 +1,65 @@
+part of '../ui/screens/settings/settings_side_panel.dart';
+
+class _AimflixExtras extends StatelessWidget {
+  const _AimflixExtras();
+
+  // Das schwebende Panel vor dem Wechsel schließen. Von der eigenständigen
+  // Einstellungsroute aus führt Zurück wie gewohnt wieder zu den Einstellungen.
+  void _schliessePanel(BuildContext context) {
+    if (context.findAncestorWidgetOfExactType<SettingsPanel>() == null) {
+      return;
+    }
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (navigator.canPop()) navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = GetIt.instance<UserPreferences>();
+    final sync = GetIt.instance<PluginSyncService>();
+    return ListenableBuilder(
+      listenable: Listenable.merge([prefs, sync]),
+      builder: (context, _) {
+        final showCalendar =
+            !prefs.get(UserPreferences.kidsModeEnabled) &&
+            prefs.get(UserPreferences.showCalendarButton) &&
+            sync.calendarAvailable;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _SectionHeader('Extras'),
+            adaptiveListSection(
+              children: [
+                if (showCalendar)
+                  _TvSettingsListTile(
+                    leading: const Icon(Icons.calendar_month_rounded),
+                    title: const Text('Kalender'),
+                    onTap: () {
+                      _schliessePanel(context);
+                      context.navigateTopLevel(Destinations.calendar);
+                    },
+                  ),
+                _TvSettingsListTile(
+                  leading: const Icon(Icons.category_outlined),
+                  title: const Text('Genres'),
+                  onTap: () {
+                    _schliessePanel(context);
+                    context.navigateTopLevel(Destinations.allGenres);
+                  },
+                ),
+                _TvSettingsListTile(
+                  leading: const Icon(Icons.shuffle_rounded),
+                  title: const Text('Zufall'),
+                  onTap: () {
+                    _schliessePanel(context);
+                    showShuffleOverlay(context);
+                  },
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

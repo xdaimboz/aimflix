@@ -55,17 +55,22 @@ class _GeneralScreenState extends State<_GeneralScreen> {
         child: ListView(
           padding: EdgeInsets.only(bottom: bottomPad),
           children: [
-            _SectionHeader(l10n.settingsLanguageSection),
-            adaptiveListSection(
-              children: [
-                StringPickerPreferenceTile(
-                  preference: UserPreferences.languageOverride,
-                  title: l10n.interfaceLanguage,
-                  icon: Icons.language,
-                  options: langOptions,
-                ),
-              ],
-            ),
+            // aimflix: Bei fester Oberflächensprache ist hier Platz für die Extras.
+            if (kAimflix)
+              const _AimflixExtras()
+            else ...[
+              _SectionHeader(l10n.settingsLanguageSection),
+              adaptiveListSection(
+                children: [
+                  StringPickerPreferenceTile(
+                    preference: UserPreferences.languageOverride,
+                    title: l10n.interfaceLanguage,
+                    icon: Icons.language,
+                    options: langOptions,
+                  ),
+                ],
+              ),
+            ],
             _SectionHeader(l10n.clock),
             adaptiveListSection(
               children: [

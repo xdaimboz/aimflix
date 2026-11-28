@@ -77,16 +77,18 @@ class _AboutCategoryScreen extends StatelessWidget {
                     const _KeyboardShortcutsScreen(),
                   ),
                 ),
-              _TvSettingsListTile(
-                leading: const Icon(Icons.auto_awesome),
-                title: Text(l10n.runSetupAgain),
-                // Asking again on purpose says more than the stored answers do,
-                // so a deliberate re-run offers every question back.
-                onTap: () {
-                  GetIt.instance<SetupWizardGate>().beginRerun();
-                  context.navigateTopLevel(Destinations.setup);
-                },
-              ),
+              // aimflix: Die TV-Vorgaben ersetzen den Einrichtungsassistenten.
+              if (!kAimflix)
+                _TvSettingsListTile(
+                  leading: const Icon(Icons.auto_awesome),
+                  title: Text(l10n.runSetupAgain),
+                  // Asking again on purpose says more than the stored answers do,
+                  // so a deliberate re-run offers every question back.
+                  onTap: () {
+                    GetIt.instance<SetupWizardGate>().beginRerun();
+                    context.navigateTopLevel(Destinations.setup);
+                  },
+                ),
               _TvSettingsListTile(
                 leading: const Icon(Icons.forum),
                 title: Text(l10n.settingsJoinDiscord),

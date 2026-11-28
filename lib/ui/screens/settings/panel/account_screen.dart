@@ -118,7 +118,8 @@ class _AccountScreen extends StatelessWidget {
           ],
           // Settings sync is the Moonfin plugin's. Not offered when no
           // signed-in server could have it (all Silo, say).
-          if (moonfinPluginOnAnySignedInServer())
+          // aimflix: Der Einstellungsabgleich ist abgeschaltet.
+          if (!kAimflix && moonfinPluginOnAnySignedInServer())
             adaptiveListSection(
               children: [
                 _TvSettingsListTile(
