@@ -25,6 +25,9 @@ import 'package:window_manager/window_manager.dart';
 import '../../../aimflix/aimflix_reihen.dart';
 import '../../../aimflix/aimflix_reihen_lader.dart';
 import '../../../aimflix/aimflix_theme.dart';
+// aimflix: Featured-Banner und Kacheln belegen gemeinsam den ersten Listenplatz.
+import '../../../aimflix/aimflix_featured.dart';
+import '../../../aimflix/aimflix_start_kopf.dart';
 
 import '../../../data/models/aggregated_item.dart';
 import '../../../data/models/aggregated_library.dart';
@@ -200,6 +203,8 @@ class _HomeShellState extends State<_HomeShell>
 
   // aimflix: Jeder vollständige Home-Ladevorgang erhält eigene Sammlungen und Kacheln.
   bool _aimflixHomeLaedt = false;
+  // aimflix: Erst nach beiden Antworten darf eine leere Kopfzeile den Startfokus abgeben.
+  bool _aimflixKopfLaedt = false;
   int _aimflixLadevorgang = 0;
 
   void _onAimflixHomeLoad() {
@@ -208,12 +213,17 @@ class _HomeShellState extends State<_HomeShell>
     _aimflixHomeLaedt = laedt;
     if (!laedt) return;
     final vorgang = ++_aimflixLadevorgang;
+    // aimflix: Beim Sitzungswechsel auch das Banner des alten Profils verwerfen.
+    aimflixBanner.value = null;
     aimflixKacheln.value = const [];
     _viewModel.setAimflixRows(const []);
     if (aimflixThemeAktiv) unawaited(_ladeAimflixReihen(vorgang));
   }
 
   Future<void> _ladeAimflixReihen(int vorgang) async {
+    // aimflix: Beide Quellen unabhängig anzeigen, auch wenn der Sammlungsabruf scheitert.
+    setState(() => _aimflixKopfLaedt = true);
+    Future<void>? bannerAnfrage;
     try {
       final client = GetIt.instance<MediaServerClient>();
       final factory = GetIt.instance<MediaServerClientFactory>();
@@ -225,11 +235,17 @@ class _HomeShellState extends State<_HomeShell>
           mounted &&
           aimflixThemeAktiv &&
           vorgang == _aimflixLadevorgang &&
+          // aimflix: Beim Abmelden kann der aktive Client bereits abgemeldet sein.
+          GetIt.instance.isRegistered<MediaServerClient>() &&
           identical(client, GetIt.instance<MediaServerClient>()) &&
           client.userId == userId &&
           factory.serverIdOf(client) == serverId &&
           clientProfileId(client) == profilId;
 
+      // aimflix: Featured parallel zur Reihenkonfiguration für genau diese Sitzung abrufen.
+      bannerAnfrage = aimflixBannerLaden(client).then((banner) {
+        if (nochAktuell()) aimflixBanner.value = banner;
+      });
       final konfig = await AimflixReihenKonfig.laden();
       if (!nochAktuell()) return;
       final daten = await AimflixReihenLader(client, serverId, konfig).laden();
@@ -238,6 +254,12 @@ class _HomeShellState extends State<_HomeShell>
       _viewModel.setAimflixRows(daten.reihen);
     } catch (_) {
       // Ein fehlgeschlagener Sammlungsabruf blockiert Moonfins Home-Reihen nicht.
+    } finally {
+      // aimflix: Ohne Banner und Kacheln übernimmt nach dem Laden die erste Home-Reihe.
+      await bannerAnfrage;
+      if (mounted && vorgang == _aimflixLadevorgang) {
+        setState(() => _aimflixKopfLaedt = false);
+      }
     }
   }
 
@@ -729,6 +751,8 @@ class _HomeShellState extends State<_HomeShell>
                     child: _ContentRows(
                       key: _contentRowsKey,
                       viewModel: _viewModel,
+                      // aimflix: Den Fokus erst vergeben, wenn sein Ziel feststeht.
+                      aimflixKopfLaedt: _aimflixKopfLaedt,
                       mediaBarViewModel: _viewModel.mediaBarViewModel,
                       prefs: _userPrefs,
                       selectedItemNotifier: _selectedItemNotifier,
@@ -783,6 +807,8 @@ class _HomeShellState extends State<_HomeShell>
 }
 
 class _ContentRows extends StatefulWidget {
+  // aimflix: Ein noch ladender Kopf kann weiterhin das erste Fokusziel liefern.
+  final bool aimflixKopfLaedt;
   final HomeViewModel viewModel;
   final MediaBarViewModel mediaBarViewModel;
   final UserPreferences prefs;
@@ -796,6 +822,8 @@ class _ContentRows extends StatefulWidget {
   final ValueChanged<bool>? onScrolledToTopChanged;
 
   const _ContentRows({
+    // aimflix: Den Ladestand der gemeinsamen Kopfzeile berücksichtigen.
+    required this.aimflixKopfLaedt,
     super.key,
     required this.viewModel,
     required this.mediaBarViewModel,
@@ -822,6 +850,12 @@ class _ContentRowsState extends State<_ContentRows>
   );
   final _scrollController = ScrollController();
   final _mediaBarFocusNode = FocusNode(debugLabel: 'home_media_bar_focus');
+  // aimflix: Moonfins Banner-Fokus umfasst alle Knöpfe und Kacheln des Kopfes.
+  final _aimflixAbspielenFokus = FocusNode(debugLabel: 'home_aimflix_abspielen');
+  FocusNode? _aimflixRuecksprung;
+  double _aimflixKopfHoehe = 0;
+  bool get _aimflixHatKopf =>
+      aimflixBanner.value != null || aimflixKacheln.value.isNotEmpty;
   final _playbackManager = GetIt.instance<PlaybackManager>();
   final _audioArbiter = GetIt.instance<PlaybackArbiter>();
   // The playback module only registers a Media3 backend on some platforms, so
@@ -1261,6 +1295,8 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   bool _isMediaBarEnabledByMode() {
+    // aimflix: Die Home-Oberfläche wertet Moonfins Bannerzustand für den Kopf nicht aus.
+    if (aimflixThemeAktiv) return false;
     final mode = widget.prefs.get(UserPreferences.mediaBarMode);
     return UserPreferences.isMediaBarModeEnabled(mode);
   }
@@ -1363,7 +1399,10 @@ class _ContentRowsState extends State<_ContentRows>
     if (!_isMediaBarEnabledByMode()) {
       // Seed the revealed state directly. The setter recomputes offsets, which
       // reads MediaQuery, and that is not available yet during initState.
+      // aimflix: Der Kopf hält die Info-Fläche bis zum Wechsel in die Reihen eingeklappt.
+      if (!aimflixThemeAktiv) {
       _infoRevealedNotifier.value = true;
+      } // aimflix: Nur Moonfins deaktiviertes Banner gibt die Info-Fläche sofort frei.
     }
   }
 
@@ -1543,6 +1582,8 @@ class _ContentRowsState extends State<_ContentRows>
     _activeFocusedRowNotifier.removeListener(_updateIsScrolledToTop);
     _mediaBarFocusNode.removeListener(_updateIsScrolledToTop);
     _mediaBarFocusNode.dispose();
+    // aimflix: Home verwaltet den externen Fokus des Abspielknopfs.
+    _aimflixAbspielenFokus.dispose();
     _activeFocusedRowNotifier.removeListener(_updateOffsets);
     widget.viewModel.removeListener(_onViewModelChanged);
     widget.mediaBarViewModel.removeListener(_onMediaBarStateChanged);
@@ -2481,6 +2522,8 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   bool _isMediaBarIncluded() {
+    // aimflix: Listenplatz null beginnt unabhängig vom Moonfin-Bannermodus am oberen Rand.
+    if (aimflixThemeAktiv) return true;
     if (!_isMediaBarEnabledByMode()) {
       return false;
     }
@@ -2489,6 +2532,36 @@ class _ContentRowsState extends State<_ContentRows>
     return mediaBarState is MediaBarLoading ||
         mediaBarState is MediaBarError ||
         (mediaBarState is MediaBarReady && mediaBarState.items.isNotEmpty);
+  }
+
+  // aimflix: Von einer Reihe zur vorherigen Kachel zurück, beim Start zu Abspielen
+  // oder bei fehlendem Banner zum ersten durchlaufbaren Kind (erste Kachel).
+  bool _aimflixKopfFokussieren() {
+    final ziele = _mediaBarFocusNode.traversalDescendants;
+    final vorher = _aimflixRuecksprung;
+    _aimflixRuecksprung = null;
+    FocusNode? ziel;
+    if (_initialFocusResolved && vorher != null && ziele.contains(vorher)) {
+      ziel = vorher;
+    } else if (ziele.contains(_aimflixAbspielenFokus)) {
+      ziel = _aimflixAbspielenFokus;
+    } else {
+      ziel = ziele.firstOrNull;
+    }
+    if (ziel == null) return false;
+    ziel.requestFocus();
+    return true;
+  }
+
+  // aimflix: Home berechnet die Scrollziele der Reihen mit der gerenderten Kopfhöhe.
+  void _aimflixKopfMessen(BuildContext kopf) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !kopf.mounted) return;
+      final hoehe = kopf.size?.height;
+      if (hoehe != null && hoehe != _aimflixKopfHoehe) {
+        setState(() => _aimflixKopfHoehe = hoehe);
+      }
+    });
   }
 
   bool _isHomeRouteActive() {
@@ -2650,6 +2723,8 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   double _mediaBarHeight() {
+    // aimflix: Scrollziele folgen der tatsächlichen Höhe von Banner und Kachelreihe.
+    if (aimflixThemeAktiv) return _aimflixKopfHoehe;
     final size = MediaQuery.sizeOf(context);
     final screenHeight = size.height;
     final screenWidth = size.width;
@@ -2699,6 +2774,8 @@ class _ContentRowsState extends State<_ContentRows>
   ) {
     _rowPeek = 0;
     _rowPeekCover = 0;
+    // aimflix: Der Kopf bestimmt die Überlappung seiner Kacheln selbst.
+    if (aimflixThemeAktiv) return;
     final prefs = widget.prefs;
     final mode = prefs.get(UserPreferences.mediaBarMode);
     final makd =
@@ -2831,6 +2908,8 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   bool _isBannerMode() {
+    // aimflix: Den Infoplatz zwischen Kopf und Reihen erst bei Reihenfokus einblenden.
+    if (aimflixThemeAktiv) return true;
     final mode = UserPreferences.normalizeMediaBarMode(
       widget.prefs.get(UserPreferences.mediaBarMode),
     );
@@ -2900,6 +2979,11 @@ class _ContentRowsState extends State<_ContentRows>
 
   void _focusContentFromNavbar() {
     if (!_mayRestoreHomeFocus()) return;
+    // aimflix: Ohne Kopf führt Runter aus der Leiste direkt zum ersten Inhalt.
+    if (aimflixThemeAktiv && !_aimflixHatKopf) {
+      unawaited(_focusAdjacentRowItem(widget.viewModel.rows, -1, 1));
+      return;
+    }
 
     if (_isMediaBarIncluded()) {
       if (mounted && !_mediaBarVisible) {
@@ -3005,6 +3089,11 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   Future<void> _moveFocusFromRowsToMediaBar() async {
+    // aimflix: Ist der erste Listenplatz leer, liegt über den Reihen gleich die Leiste.
+    if (aimflixThemeAktiv && !_aimflixHatKopf) {
+      _navigateFromMediaBarToNavbar();
+      return;
+    }
     // This path scrolls to the top on its own, so drop the return anchor
     // rather than let the delayed realign pull back down.
     _returnScrollRowId = null;
@@ -3105,6 +3194,13 @@ class _ContentRowsState extends State<_ContentRows>
         return;
       }
 
+      // aimflix: Das konkrete Ziel einmal anfordern, bevor der Fokuswechsel wirksam wird.
+      if (aimflixThemeAktiv) {
+        if ((force || !_initialFocusResolved) && _mayRestoreHomeFocus()) {
+          _initialFocusResolved = _aimflixKopfFokussieren();
+        }
+        return;
+      }
       _mediaBarFocusNode.requestFocus();
       if (_mediaBarFocusNode.hasFocus) {
         _initialFocusResolved = true;
@@ -3655,6 +3751,14 @@ class _ContentRowsState extends State<_ContentRows>
     final mediaBarState = widget.mediaBarViewModel.state;
     final firstRowIndex = rows.indexWhere(_rowHasFocusableItems);
 
+    // aimflix: Ein vorhandener Banner hat Vorrang, sonst auf Kacheln oder Reihen warten.
+    if (aimflixThemeAktiv) {
+      if (aimflixBanner.value == null && widget.aimflixKopfLaedt) return;
+      if (_aimflixHatKopf) {
+        _requestMediaBarFocus();
+        return;
+      }
+    }
     if (firstRowIndex > 0 && rows.take(firstRowIndex).any((r) => r.isLoading)) {
       return;
     }
@@ -4985,6 +5089,42 @@ class _ContentRowsState extends State<_ContentRows>
                   scrollCacheExtent: const ScrollCacheExtent.pixels(600.0),
                   itemBuilder: (context, index) {
                     if (includeMediaBar && index == 0) {
+                      // aimflix: Der eigene Kopf übernimmt Moonfins Listenplatz und Fokusübergänge.
+                      if (aimflixThemeAktiv) {
+                        return ValueListenableBuilder<AimflixBanner?>(
+                          valueListenable: aimflixBanner,
+                          builder: (_, banner, _) => ValueListenableBuilder<List<AimflixKachel>>(
+                            valueListenable: aimflixKacheln,
+                            builder: (context, kacheln, _) {
+                              _aimflixKopfMessen(context);
+                              return Focus(
+                                focusNode: _mediaBarFocusNode,
+                                skipTraversal: true,
+                                canRequestFocus: banner != null || kacheln.isNotEmpty,
+                                onFocusChange: (_) {
+                                  if (_mediaBarFocusNode.hasPrimaryFocus) {
+                                    _aimflixKopfFokussieren();
+                                  }
+                                },
+                                onKeyEvent: (_, event) {
+                                  if (!event.isActionable || !event.logicalKey.isDownKey) {
+                                    return KeyEventResult.ignored;
+                                  }
+                                  _aimflixRuecksprung = FocusManager.instance.primaryFocus;
+                                  unawaited(_moveFocusFromMediaBarToRows());
+                                  return KeyEventResult.handled;
+                                },
+                                child: AimflixStartKopf(
+                                  banner: banner,
+                                  kacheln: kacheln,
+                                  abspielenFokus: _aimflixAbspielenFokus,
+                                  onHoch: NavigationLayout.focusNavbar,
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                      }
                       return ValueListenableBuilder<bool>(
                         valueListenable: _mediaBarVisibleNotifier,
                         builder: (context, mediaBarVisible, _) {

@@ -32,14 +32,22 @@ void main() {
     expect(ThemeRegistry.availableThemes, contains('aimflix'));
     expect(prefs.get(UserPreferences.customThemeId), 'aimflix');
     expect(prefs.get(UserPreferences.use24HourClock), isTrue);
+    expect(prefs.containsPreference(UserPreferences.homeRowInfoOverlay), isTrue);
+    expect(prefs.get(UserPreferences.homeRowInfoOverlay), isFalse);
+    expect(prefs.containsPreference(UserPreferences.homeRowsStyle), isTrue);
+    expect(prefs.get(UserPreferences.homeRowsStyle), HomeRowsStyle.v1);
   });
 
   test('Neustart erhält auch explizit gewählte Moonfin-Standardwerte', () async {
     await prefs.set(UserPreferences.customThemeId, '');
     await prefs.set(UserPreferences.use24HourClock, false);
+    await prefs.set(UserPreferences.homeRowInfoOverlay, true);
+    await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.carousel);
     await aimflixVorgabenSetzen(UserPreferences(store));
     expect(prefs.get(UserPreferences.customThemeId), '');
     expect(prefs.get(UserPreferences.use24HourClock), isFalse);
+    expect(prefs.get(UserPreferences.homeRowInfoOverlay), isTrue);
+    expect(prefs.get(UserPreferences.homeRowsStyle), HomeRowsStyle.carousel);
   });
 
   test('zweites Profil bekommt eigene Vorgaben nach der Migration', () async {

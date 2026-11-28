@@ -650,6 +650,22 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   Widget build(BuildContext context) {
     // aimflix: Die ganze Leiste einschließlich TV-Overscan erhält den LG-Hintergrund.
     final toolbar = _buildToolbar(context);
+    // aimflix: Auf Home bleibt das Banner bis unter den oberen Lesbarkeitsverlauf sichtbar.
+    if (aimflixThemeAktiv && widget.activeRoute == Destinations.home) {
+      return Material(
+        type: MaterialType.transparency,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xB3000000), Color(0x00000000)],
+            ),
+          ),
+          child: toolbar,
+        ),
+      );
+    }
     return aimflixThemeAktiv
         ? Material(color: aimflixThemeSpec.colors.background, child: toolbar)
         : toolbar;

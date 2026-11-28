@@ -1,5 +1,8 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:server_core/server_core.dart';
+
+final aimflixBanner = ValueNotifier<AimflixBanner?>(null);
 
 class AimflixBannerTitel {
   final String id;

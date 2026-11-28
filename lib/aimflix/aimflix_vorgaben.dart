@@ -1,5 +1,6 @@
 import 'package:moonfin_design/moonfin_design.dart';
 
+import '../preference/preference_constants.dart' show HomeRowsStyle;
 import '../preference/user_preferences.dart';
 import 'aimflix_theme.dart';
 
@@ -10,5 +11,9 @@ Future<void> aimflixVorgabenSetzen(UserPreferences prefs) async {
       prefs.set(UserPreferences.customThemeId, aimflixThemeSpec.id),
     if (!prefs.containsPreference(UserPreferences.use24HourClock))
       prefs.set(UserPreferences.use24HourClock, true),
+    if (!prefs.containsPreference(UserPreferences.homeRowInfoOverlay))
+      prefs.set(UserPreferences.homeRowInfoOverlay, false),
+    if (!prefs.containsPreference(UserPreferences.homeRowsStyle))
+      prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1),
   ]);
 }

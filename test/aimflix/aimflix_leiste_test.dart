@@ -230,6 +230,28 @@ void main() {
     }
   });
 
+  for (final route in [Destinations.home, '/library/1?serverId=b']) {
+    testWidgets('Startseite durchsichtig, Bibliothek deckend ($route)', (tester) async {
+      await _pump(tester, activeRoute: route);
+      final material = tester.widget<Material>(find.descendant(
+        of: find.byType(TopToolbar),
+        matching: find.byType(Material),
+      ).first);
+      if (route == Destinations.home) {
+        expect(material.type, MaterialType.transparency);
+        final hintergrund = (material.child! as DecoratedBox).decoration as BoxDecoration;
+        expect(hintergrund.color, isNull);
+        final verlauf = hintergrund.gradient as LinearGradient;
+        expect(verlauf.begin, Alignment.topCenter);
+        expect(verlauf.end, Alignment.bottomCenter);
+        expect(verlauf.colors, const [Color(0xB3000000), Color(0x00000000)]);
+      } else {
+        expect(material.type, MaterialType.canvas);
+        expect(material.color, const Color(0xFF141414));
+      }
+    });
+  }
+
   testWidgets('Anfragen braucht Seerr und die Menüfreigabe', (tester) async {
     plugins.seerrAvailable = false;
     await _pump(tester);

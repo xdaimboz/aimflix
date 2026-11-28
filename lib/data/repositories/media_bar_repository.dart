@@ -8,6 +8,7 @@ import 'package:get_it/get_it.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:server_core/server_core.dart';
 
+import '../../aimflix/aimflix_theme.dart'; // aimflix: Das aktive Theme bestimmt die Bannerquelle.
 import '../../preference/home_section_config.dart';
 import '../../preference/preference_constants.dart';
 import '../../preference/user_preferences.dart';
@@ -36,6 +37,8 @@ class MediaBarRepository {
   MediaBarRepository(this._client, this._prefs);
 
   Future<MediaBarState> loadItems() async {
+    // aimflix: Der Startkopf lädt sein eigenes Banner über Featured.
+    if (aimflixThemeAktiv) return const MediaBarDisabled();
     if (!GetIt.instance.isRegistered<MediaBarRepository>() ||
         GetIt.instance<MediaBarRepository>() != this) {
       return const MediaBarDisabled();
