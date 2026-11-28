@@ -82,12 +82,23 @@ class HomeViewModel extends ChangeNotifier {
         ? _rows
         : _rows.where((row) => !_isEmptySectionPlaceholder(row)).toList();
     final party = _watchPartyRow;
+    // aimflix: Sammlungen folgen den sichtbaren Home-Reihen, auch bei einer Watch-Party.
+    if (_aimflixRows.isNotEmpty) return [?party, ...base, ..._aimflixRows];
     return party == null ? base : [party, ...base];
   }
 
   /// The Watch Parties row, first while rooms exist. It isn't one of the
   /// layout's sections, so it never reaches the row cache.
   HomeRow? _watchPartyRow;
+
+  // aimflix: Sammlungen gehören zur aktuellen Sitzung und bleiben außerhalb des Home-Caches.
+  List<HomeRow> _aimflixRows = const [];
+
+  void setAimflixRows(List<HomeRow> rows) {
+    if (identical(rows, _aimflixRows)) return;
+    _aimflixRows = rows;
+    notifyListeners();
+  }
 
   void setWatchPartyRow(HomeRow? row) {
     if (identical(row, _watchPartyRow)) return;

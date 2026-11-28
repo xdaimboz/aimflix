@@ -21,6 +21,11 @@ import 'package:playback_core/playback_core.dart';
 import 'package:server_core/server_core.dart' hide ImageType;
 import 'package:window_manager/window_manager.dart';
 
+// aimflix: Konfigurierte BoxSets und ihre Kacheln für die Startseite laden.
+import '../../../aimflix/aimflix_reihen.dart';
+import '../../../aimflix/aimflix_reihen_lader.dart';
+import '../../../aimflix/aimflix_theme.dart';
+
 import '../../../data/models/aggregated_item.dart';
 import '../../../data/models/aggregated_library.dart';
 import '../../../data/models/home_row.dart';
@@ -193,6 +198,49 @@ class _HomeShellState extends State<_HomeShell>
   bool _lastCanReachServer = true;
   late final HomeViewModel _viewModel;
 
+  // aimflix: Jeder vollständige Home-Ladevorgang erhält eigene Sammlungen und Kacheln.
+  bool _aimflixHomeLaedt = false;
+  int _aimflixLadevorgang = 0;
+
+  void _onAimflixHomeLoad() {
+    final laedt = _viewModel.isLoading;
+    if (laedt == _aimflixHomeLaedt) return;
+    _aimflixHomeLaedt = laedt;
+    if (!laedt) return;
+    final vorgang = ++_aimflixLadevorgang;
+    aimflixKacheln.value = const [];
+    _viewModel.setAimflixRows(const []);
+    if (aimflixThemeAktiv) unawaited(_ladeAimflixReihen(vorgang));
+  }
+
+  Future<void> _ladeAimflixReihen(int vorgang) async {
+    try {
+      final client = GetIt.instance<MediaServerClient>();
+      final factory = GetIt.instance<MediaServerClientFactory>();
+      final serverId = factory.serverIdOf(client);
+      final userId = client.userId;
+      if (userId == null || userId.isEmpty) return;
+      final profilId = clientProfileId(client);
+      bool nochAktuell() =>
+          mounted &&
+          aimflixThemeAktiv &&
+          vorgang == _aimflixLadevorgang &&
+          identical(client, GetIt.instance<MediaServerClient>()) &&
+          client.userId == userId &&
+          factory.serverIdOf(client) == serverId &&
+          clientProfileId(client) == profilId;
+
+      final konfig = await AimflixReihenKonfig.laden();
+      if (!nochAktuell()) return;
+      final daten = await AimflixReihenLader(client, serverId, konfig).laden();
+      if (!nochAktuell()) return;
+      aimflixKacheln.value = daten.kacheln;
+      _viewModel.setAimflixRows(daten.reihen);
+    } catch (_) {
+      // Ein fehlgeschlagener Sammlungsabruf blockiert Moonfins Home-Reihen nicht.
+    }
+  }
+
   /// Counts returns to Home, so a quick second return can tell an earlier
   /// one's refresh from its own.
   int _returnRefreshes = 0;
@@ -237,6 +285,9 @@ class _HomeShellState extends State<_HomeShell>
   void initState() {
     super.initState();
     _viewModel = GetIt.instance<HomeViewModel>();
+    // aimflix: Auch Pull-to-Refresh, erneute Versuche und Profilwechsel laufen durch load().
+    _viewModel.addListener(_onAimflixHomeLoad);
+    _onAimflixHomeLoad();
     WidgetsBinding.instance.addObserver(this);
     appRouter.routerDelegate.addListener(_onRouteChanged);
     _lastObservedPath = appRouter.routerDelegate.currentConfiguration.uri.path;
@@ -342,6 +393,8 @@ class _HomeShellState extends State<_HomeShell>
 
   @override
   void dispose() {
+    // aimflix: Der nächste Home-State übernimmt die Ladeereignisse.
+    _viewModel.removeListener(_onAimflixHomeLoad);
     _partyRooms?.removeListener(_onPartyRoomsChanged);
     _partyRooms?.setHomeVisible(false);
     if (_observedRoute != null) {
@@ -4623,8 +4676,14 @@ class _ContentRowsState extends State<_ContentRows>
     );
   }
 
+  // aimflix: Nur Sammlungsreihen tragen ihren Untertitel neben dem Titel.
+  String? _aimflixUntertitel(HomeRow row) =>
+      aimflixThemeAktiv && row.id.startsWith('aimflix-') ? row.subtitle : null;
+
   String? _rowSubtitle(HomeRow row, AppLocalizations l10n) {
     if (row.subtitle != null && row.subtitle!.isNotEmpty) {
+      // aimflix: Der explizite Untertitel belegt neben dem Titel keine zweite Zeile.
+      if (_aimflixUntertitel(row) != null) return null;
       return row.subtitle;
     }
     if (row.id == 'merged_calendar') return l10n.arrCalendarsRowSubtitle;
@@ -5825,6 +5884,8 @@ class _ContentRowsState extends State<_ContentRows>
         title: _localizedRowTitle(row, l10n),
         subtitle: subtitle,
         isWatchingNow: row.id == 'mdblist_watching_now',
+        // aimflix: Auch der Platzhalter erhält den Untertitel neben dem Titel.
+        aimflixUntertitel: _aimflixUntertitel(row),
         rowIndex: rowIndex,
         hasItems: false,
         height: rowTotalHeight,
@@ -5859,6 +5920,8 @@ class _ContentRowsState extends State<_ContentRows>
       title: _localizedRowTitle(row, l10n),
       subtitle: subtitle,
       isWatchingNow: row.id == 'mdblist_watching_now',
+      // aimflix: Den Sammlungsuntertitel in derselben Zeile wie den Titel anzeigen.
+      aimflixUntertitel: _aimflixUntertitel(row),
       rowIndex: rowIndex,
       hasItems: row.items.isNotEmpty,
       height: rowTotalHeight,
@@ -6613,6 +6676,8 @@ class _ContentRowsState extends State<_ContentRows>
     Key? key,
     required String title,
     String? subtitle,
+    // aimflix: Explizite Reihenuntertitel von generierten Zusatzzeilen unterscheiden.
+    String? aimflixUntertitel,
     bool isWatchingNow = false,
     required int rowIndex,
     required bool hasItems,
@@ -6648,6 +6713,20 @@ class _ContentRowsState extends State<_ContentRows>
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          // aimflix: Der rote Strich hat die skalierte Schriftgröße des Reihentitels.
+                          if (aimflixThemeAktiv) ...[
+                            Container(
+                              width: 4,
+                              height: MediaQuery.textScalerOf(context).scale(
+                                Theme.of(context).textTheme.titleMedium?.fontSize ?? 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE50914),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           if (isWatchingNow) ...[
                             Icon(
                               Icons.public,
@@ -6667,6 +6746,21 @@ class _ContentRowsState extends State<_ContentRows>
                               ),
                             ),
                           ),
+                          // aimflix: Lange Untertitel bleiben auf einer Zeile neben dem Titel.
+                          if (aimflixThemeAktiv && aimflixUntertitel != null &&
+                              aimflixUntertitel.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                aimflixUntertitel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Colors.white60,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                       if (subtitle != null && subtitle.isNotEmpty) ...[
