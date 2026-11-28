@@ -13,6 +13,8 @@ import 'package:playback_core/playback_core.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'aimflix/aimflix_config.dart'; // aimflix
+import 'aimflix/aimflix_sprache.dart'; // aimflix
 import 'app.dart';
 import 'data/models/aggregated_item.dart';
 import 'background/watch_next_background.dart' as watch_next_bg;
@@ -962,12 +964,17 @@ void main() async {
 
     // Registered before runApp so a background/terminated push can be handled.
     // The handler itself is a no-op; the OS draws these notifications.
+    // aimflix: kein Push, also auch kein Hintergrund-Empfang.
+    if (!kAimflix) {
     try {
       FirebaseMessaging.onBackgroundMessage(pushBackgroundHandler);
     } catch (_) {}
+    } // aimflix
   }
 
   await configureDependencies();
+  // aimflix: Oberflaeche immer Deutsch, auch fuer Texte ohne Kontext.
+  if (kAimflix) await aimflixSpracheFestlegen(GetIt.instance<UserPreferences>());
   _installCrashHandlers();
   if (PlatformDetection.isAndroid) _startProcessExitReporter();
   // When the system runs the auto-download refresh task against this

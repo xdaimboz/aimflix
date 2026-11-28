@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 import 'package:server_core/server_core.dart';
 
+import '../../aimflix/aimflix_config.dart'; // aimflix
 import '../../firebase_options.dart';
 import '../../ui/navigation/app_router.dart';
 import '../../ui/navigation/deep_link_navigator.dart';
@@ -112,6 +113,7 @@ class PushMessagingService extends ChangeNotifier {
   /// the plugin can deliver push. Otherwise it waits for the availability
   /// listener, which retries once a server can.
   Future<void> registerWithCurrentToken() async {
+    if (kAimflix) return; // aimflix: kein Push, Firebase nie starten
     if (!PlatformDetection.isMobile) return;
     // A server switch reuses the same FCM token, so drop the last server's
     // registration first and let this one get its own.
@@ -201,6 +203,7 @@ class PushMessagingService extends ChangeNotifier {
   /// [deleteToken] the FCM token and the Firebase installation ID go too, so
   /// it's only passed when no other signed-in server still sends to it.
   Future<void> unregister({bool deleteToken = false}) async {
+    if (kAimflix) return; // aimflix: nie ein Push-Geraet angemeldet
     if (!PlatformDetection.isMobile) return;
 
     final client = GetIt.instance.isRegistered<MediaServerClient>()
