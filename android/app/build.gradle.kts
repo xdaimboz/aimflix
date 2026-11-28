@@ -82,14 +82,18 @@ android {
             ndk { abiFilters += abis }
             manifestPlaceholders["appName"] = "$baseAppName Beta"
         }
-        // aimflix: eigene App neben Moonfin (Paket-ID, Name, gleiche ABIs).
+        // aimflix: eigene App neben Moonfin (Paket-ID, Name). Nur ARM, weil
+        // Flutter fuer aimflix nur arm/arm64 baut (kein halbes x86_64).
+        // Test-Builds (MOONFIN_TEST_ID_SUFFIX=.test) bekommen eine eigene
+        // Paket-ID und koennen ein echtes aimflix nie ueberschreiben.
         create("aimflix") {
             dimension = "device"
-            applicationId = "de.xdaimboz.aimflix"
+            applicationId = "de.xdaimboz.aimflix" + testIdSuffix
             versionCode = flutter.versionCode
             versionName = flutter.versionName
-            ndk { abiFilters += abis }
-            manifestPlaceholders["appName"] = "aimflix"
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            manifestPlaceholders["appName"] =
+                if (testIdSuffix.isEmpty()) "aimflix" else "aimflix Test"
         }
     }
 
