@@ -183,7 +183,6 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     final leiste = TopToolbar.baseHeightFor(context);
     final bildHoehe = platz.maxHeight * .7;
     final leistenUnterkante = leiste + MediaQuery.paddingOf(context).top;
-    final verlaufsBeginn = (leistenUnterkante / math.max(1.0, bildHoehe)).clamp(0.0, 1.0);
     final teilstand = (box.childCount ?? 0) > titel.length;
     final anzahl = sortiert == null ? null : [
       if (filme.isNotEmpty || (gruppen.isEmpty && !teilstand)) '${filme.length} ${filme.length == 1 ? 'Film' : 'Filme'}',
@@ -192,10 +191,11 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
       if (teilstand) '${box.childCount} Titel insgesamt',
     ].join(' · ');
     return Stack(fit: StackFit.expand, children: [
-      Positioned(top: 0, left: 0, right: 0, height: bildHoehe,
+      // Das Bild beginnt unter der deckenden Leiste, damit sein oberer Teil sichtbar bleibt.
+      Positioned(top: leistenUnterkante, left: 0, right: 0, height: bildHoehe,
         child: ValueListenableBuilder<AggregatedItem?>(
           valueListenable: _bildFokus,
-          builder: (_, fokus, _) => _hintergrund(_bildUrl(fokus ?? startBild), verlaufsBeginn),
+          builder: (_, fokus, _) => _hintergrund(_bildUrl(fokus ?? startBild)),
         ),
       ),
       Padding(padding: EdgeInsets.only(top: leiste), child: CustomScrollView(
@@ -283,14 +283,14 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     ]);
   }
 
-  Widget _hintergrund(String? url, double verlaufsBeginn) => Stack(fit: StackFit.expand, children: [
+  Widget _hintergrund(String? url) => Stack(fit: StackFit.expand, children: [
     AnimatedSwitcher(
       duration: const Duration(milliseconds: 400),
       layoutBuilder: (aktuell, vorher) => Stack(fit: StackFit.expand, children: [
         ...vorher, ?aktuell,
       ]),
       child: url == null ? const SizedBox.shrink() : OfflineAwareImage(
-        key: ValueKey(url), imageUrl: url, fit: BoxFit.cover,
+        key: ValueKey(url), imageUrl: url, fit: BoxFit.cover, alignment: Alignment.topCenter,
         priority: ImageFetchPriority.high, errorWidget: (_, _, _) => const SizedBox.shrink(),
       ),
     ),
@@ -302,10 +302,10 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
       begin: Alignment.bottomCenter, end: Alignment.topCenter,
       colors: [_grund, _klar], stops: [0, .55],
     ))),
-    DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+    // Nur ein schmaler Übergang aus der Leiste, keine harte Kante.
+    const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
       begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: const [_grund, _klar],
-      stops: [verlaufsBeginn, math.min(1.0, verlaufsBeginn + .23)],
+      colors: [_grund, _klar], stops: [0, .06],
     ))),
   ]);
 }

@@ -208,16 +208,16 @@ void main() {
       matching: find.byWidgetPredicate((w) => w is Stack &&
           w.children.any((kind) => kind is AnimatedSwitcher)),
     );
-    final bildHoehe = tester.getSize(bild).height;
+    // Das Bild beginnt unter der Leiste und wird oben nur schmal überblendet.
+    expect(tester.getTopLeft(bild).dy,
+        closeTo(TopToolbar.baseHeightFor(tester.element(bild)), .01));
     final oben = tester.widget<Stack>(bild).children.whereType<DecoratedBox>()
         .map((w) => (w.decoration as BoxDecoration).gradient)
         .whereType<LinearGradient>().singleWhere((g) => g.begin == Alignment.topCenter);
     expect(oben.end, Alignment.bottomCenter);
     expect(oben.colors.first, const Color(0xFF141414));
     expect(oben.colors.last.a, 0);
-    expect(oben.stops!.first * bildHoehe,
-        closeTo(TopToolbar.baseHeightFor(tester.element(bild)), .01));
-    expect(oben.stops!.last - oben.stops!.first, inInclusiveRange(.20, .25));
+    expect(oben.stops, [0, lessThanOrEqualTo(.08)]);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     expect(hoch, 1);
   });
