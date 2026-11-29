@@ -1,18 +1,21 @@
 part of '../ui/widgets/top_toolbar.dart';
 
-/// Bibliothek und Favoriten zeichnen ihren eigenen Seitenkopf. Bei oben
-/// fixierter Navigation reserviert NavigationLayout selbst nur die Musikzeile.
+/// Bei oben fixierter Navigation reserviert NavigationLayout selbst nur die
+/// Musikzeile. Eigenständige Seiten brauchen zusätzlich Platz für die Leiste.
 GoRouterWidgetBuilder aimflixSeitenBuilder({
   required GoRouterWidgetBuilder builder,
+  WidgetBuilder? aimflixBuilder,
 }) {
   return (context, state) {
-    final page = builder(context, state);
-    if (!aimflixThemeAktiv) return page;
+    if (!aimflixThemeAktiv) return builder(context, state);
+    final page = aimflixBuilder?.call(context) ?? builder(context, state);
     final prefs = GetIt.instance<UserPreferences>();
     return NavigationLayout(
-      activeRoute: state.fullPath == Destinations.allFavorites
-          ? Destinations.allFavorites
-          : state.uri.toString(),
+      activeRoute: switch (state.fullPath) {
+        Destinations.allFavorites => Destinations.allFavorites,
+        Destinations.seerrRequests => Destinations.seerrRequests,
+        _ => state.uri.toString(),
+      },
       pinTopToolbar: true,
       child: ListenableBuilder(
         listenable: prefs,
@@ -124,7 +127,7 @@ extension on _TopToolbarState {
       _aimflixActiveLibrary(_aimflixLibraries) != null ||
       _isActive(Destinations.allFavorites) ||
       _isActive(Destinations.search) ||
-      _isActive(Destinations.seerrDiscover);
+      _isActive(Destinations.seerrRequests);
 
   // Von einem Leistenziel zum nächsten ersetzen statt stapeln: Zurück führt
   // wie am LG zur Startseite, und alte Raster bleiben nicht im Speicher.
@@ -191,8 +194,8 @@ extension on _TopToolbarState {
               _AimflixButton(
                 label: 'Anfragen',
                 order: order,
-                active: _isActive(Destinations.seerrDiscover),
-                onPressed: () => _aimflixNavigate(Destinations.seerrDiscover),
+                active: _isActive(Destinations.seerrRequests),
+                onPressed: () => _aimflixNavigate(Destinations.seerrRequests),
               ),
           ],
         ),

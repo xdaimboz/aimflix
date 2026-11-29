@@ -15,6 +15,7 @@ import '../widgets/top_toolbar.dart' show aimflixSeitenBuilder; // aimflix: Leis
 import '../../playback/apple_player_ui.dart';
 import '../../playback/external_player_policy.dart';
 import '../../aimflix/aimflix_config.dart'; // aimflix: Assistent überspringen
+import '../../aimflix/aimflix_anfragen_seite.dart'; // aimflix: Eigene Anfragen-Seite für die TV-Leiste.
 import '../../preference/user_preferences.dart';
 import '../../preference/preference_constants.dart';
 import '../../util/game_cores.dart';
@@ -771,9 +772,12 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: Destinations.seerrRequests,
+      builder: aimflixSeitenBuilder( // aimflix: Seitenrahmen und Weiche zur Laufzeit wählen.
+        aimflixBuilder: (_) => const AimflixAnfragenSeite(), // aimflix: Plakatreihen im eigenen Theme anzeigen.
       builder: (context, state) => SeerrRequestsScreen(
         initialTab: state.uri.queryParameters['tab'] == 'issues' ? 1 : 0,
       ),
+      ), // aimflix: Ende der Weiche um Moonfins ursprünglichen Builder.
     ),
     GoRoute(
       path: Destinations.seerrBrowse,

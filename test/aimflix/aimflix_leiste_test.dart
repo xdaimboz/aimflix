@@ -315,6 +315,30 @@ void main() {
     expect(_pill(tester, active).color, const Color(0x33FFFFFF));
   });
 
+  testWidgets('OK auf Anfragen öffnet die Anfragen-Route mit aktiver Pille', (
+    tester,
+  ) async {
+    await _pump(tester, routes: [
+      GoRoute(
+        path: Destinations.seerrRequests,
+        builder: (_, state) => Scaffold(
+          body: Column(children: [
+            TopToolbar(activeRoute: state.uri.path),
+            Text(state.uri.path),
+          ]),
+        ),
+      ),
+    ]);
+    Focus.of(tester.element(find.text('Anfragen'))).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.text('/seerr/requests'), findsOneWidget);
+    Focus.of(tester.element(find.text('Favoriten'))).requestFocus();
+    await tester.pumpAndSettle();
+    expect(_pill(tester, find.text('Anfragen')).color, const Color(0x33FFFFFF));
+  });
+
   testWidgets('Links und Rechts erreichen jedes Ziel bei sechs langen Namen', (
     tester,
   ) async {
