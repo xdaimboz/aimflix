@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
@@ -154,6 +155,12 @@ void main() {
     router.pop();
     await tester.pumpAndSettle();
     expect(find.text('aimflix 1.1.0 ist da'), findsOneWidget);
+    expect(Focus.of(tester.element(find.text('Jetzt aktualisieren'))).hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(Focus.of(tester.element(find.text('Später'))).hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
     expect(Focus.of(tester.element(find.text('Jetzt aktualisieren'))).hasFocus, isTrue);
     await tester.tap(find.text('Später'));
     await tester.pumpAndSettle();

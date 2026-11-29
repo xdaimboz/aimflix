@@ -1,3 +1,4 @@
+import '../../aimflix/aimflix_config.dart'; // aimflix: fester Server
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -242,6 +243,8 @@ class _AccountDialogState extends State<_AccountDialog> {
 
     if (!mounted) return;
     Navigator.of(context).pop();
+    // aimflix: Ein fester Server – nach dem Abmelden direkt zur Anmeldung wie beim ersten Start.
+    if (kAimflix) return context.go(Destinations.startup);
     context.go(Destinations.serverSelect);
   }
 
@@ -341,7 +344,7 @@ class _AccountDialogState extends State<_AccountDialog> {
     return [
       // Phones add a user from the + at the end of the avatar row.
       if (!compact) action(l10n.addUser, _addUser, icon: Icons.person),
-      if (!PlatformDetection.isWeb)
+      if (!PlatformDetection.isWeb && !kAimflix) // aimflix: kein Serverwechsel beim festen Server
         action(l10n.selectServer, _changeServer, icon: Icons.home),
       action(l10n.signOut, _signOutCurrent),
       // A lone Silo household is already all signed out by "Sign out".

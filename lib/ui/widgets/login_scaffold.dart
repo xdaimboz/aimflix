@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
 import 'overlay_sheet.dart';
+import '../../aimflix/aimflix_anmeldung.dart'; // aimflix: Anmeldeseiten im LG-Stil
+import '../../aimflix/aimflix_theme.dart'; // aimflix
 
 const _kCardRadius = 20.0;
 const _kCardMaxWidth = 700.0;
@@ -24,6 +26,10 @@ class LoginScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // aimflix: schwarzer Grund, Box und Schriftzug wie am LG; der Kopf ist dort das Logo.
+    if (aimflixThemeAktiv) {
+      return AimflixAnmeldungBox(maxWidth: maxWidth, footer: footer, child: child);
+    }
     final isMoonfin = ThemeRegistry.active.id == ThemeRegistry.moonfinId;
     final cardColor = isMoonfin
         ? _kMoonfinCardColor
@@ -70,6 +76,7 @@ class LoginBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (aimflixThemeAktiv) return AimflixAnmeldungGrund(child: child); // aimflix
     final isMoonfin = ThemeRegistry.active.id == ThemeRegistry.moonfinId;
     final gradientColors = isMoonfin
         ? const [Color(0xFF0a0a0a), Color(0xFF1a1a2e), Color(0xFF16213e)]
