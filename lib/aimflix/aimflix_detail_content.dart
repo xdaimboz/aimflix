@@ -1,0 +1,469 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data/models/aggregated_item.dart';
+import '../data/viewmodels/item_detail_view_model.dart';
+import '../l10n/app_localizations.dart';
+import '../preference/user_preferences.dart';
+import '../ui/screens/detail/detail_buttons.dart';
+import '../ui/screens/detail/item_detail_screen.dart';
+import '../ui/widgets/focus/focusable_wrapper.dart';
+import '../ui/widgets/offline_aware_image.dart';
+import '../ui/widgets/seerr/seerr_image_urls.dart';
+import '../ui/widgets/top_toolbar.dart';
+import '../util/clock_format.dart';
+import '../util/language_codes.dart';
+import '../util/language_matching.dart';
+import '../util/media_source_summary.dart';
+import '../util/overview_text.dart';
+import '../util/playback_time_label.dart';
+import 'aimflix_detail_abschnitte.dart';
+
+bool aimflixDetailFuer(String? type) => const {
+  'Movie', 'Series', 'Season', 'Episode', 'Video', 'MusicVideo',
+}.contains(type);
+
+String _trackLanguage(AppLocalizations l10n, String? language) {
+  final code = toIso3Language(normalizeLanguage(language));
+  return switch (code) {
+    'deu' => l10n.german,
+    'eng' => l10n.english,
+    'jpn' => l10n.japanese,
+    'fra' => l10n.french,
+    'spa' => l10n.spanish,
+    'ita' => l10n.italian,
+    'kor' => l10n.korean,
+    'zho' => l10n.chinese,
+    'rus' => l10n.russian,
+    'por' => l10n.portuguese,
+    'nld' => l10n.dutch,
+    'pol' => l10n.polish,
+    'tur' => 'Türkisch',
+    'hin' => l10n.hindi,
+    'ara' => l10n.arabic,
+    'swe' => l10n.swedish,
+    'nor' => l10n.norwegian,
+    'dan' => l10n.danish,
+    'fin' => l10n.finnish,
+    'und' || '' => l10n.unknown,
+    _ => supportedLanguageOptions[code] ?? kIso6392Languages[code] ??
+        language ?? l10n.unknown,
+  };
+}
+
+class AimflixDetailContent extends StatefulWidget {
+  final ItemDetailViewModel viewModel;
+  final UserPreferences prefs;
+  final String? selectedMediaSourceId;
+  final ValueChanged<String?> onSelectedMediaSourceChanged;
+  final FocusNode? initialFocusNode;
+  final bool autoPlay;
+  final bool actionsExpanded;
+  final ValueChanged<bool> onActionsExpandedChanged;
+  final DateTime Function() now;
+
+  const AimflixDetailContent({
+    super.key,
+    required this.viewModel,
+    required this.prefs,
+    this.selectedMediaSourceId,
+    required this.onSelectedMediaSourceChanged,
+    this.initialFocusNode,
+    this.autoPlay = false,
+    required this.actionsExpanded,
+    required this.onActionsExpandedChanged,
+    this.now = DateTime.now,
+  });
+
+  @override
+  State<AimflixDetailContent> createState() => _AimflixDetailContentState();
+}
+
+class _AimflixDetailContentState extends State<AimflixDetailContent> {
+  final _actions = GlobalKey<DetailActionButtonsState>();
+  final _audioFocus = FocusNode();
+  final _subtitleFocus = FocusNode();
+  final _versionFocus = FocusNode();
+  final _sections = GlobalKey<AimflixDetailAbschnitteState>();
+  // Die Knopfleiste nimmt einen FocusNode als Ziel. Der Abschnitt bestimmt
+  // erst beim Tastendruck, welche seiner geladenen Reihen Fokus annimmt.
+  final _sectionEntry = FocusNode(skipTraversal: true);
+  FocusNode? _lastHeaderFocus;
+  late final Timer _minute;
+
+  @override
+  void initState() {
+    super.initState();
+    _minute = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _minute.cancel();
+    _audioFocus.dispose();
+    _subtitleFocus.dispose();
+    _versionFocus.dispose();
+    _sectionEntry.dispose();
+    super.dispose();
+  }
+
+  void _enterSections() {
+    final from = FocusManager.instance.primaryFocus;
+    if (_sections.currentState?.focusFirst() == true) _lastHeaderFocus = from;
+  }
+
+  bool _returnToHeader() {
+    final last = _lastHeaderFocus;
+    final target = last != null && last.context?.mounted == true && last.canRequestFocus
+        ? last
+        : widget.initialFocusNode;
+    final targetContext = target?.context;
+    if (target == null || targetContext == null || !targetContext.mounted) {
+      return false;
+    }
+    target.requestFocus();
+    Scrollable.ensureVisible(
+      targetContext,
+      alignment: 0.4,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+    return true;
+  }
+
+  Map<DetailButton, String> _choices(AppLocalizations l10n) {
+    final state = _actions.currentState;
+    if (state == null ||
+        state.widget.selectedMediaSourceId != widget.selectedMediaSourceId) {
+      // Die Knopfleiste übernimmt die Medienquelle beim Aufbau ihrer Kinder.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _actions.currentState != null) setState(() {});
+      });
+      return const {};
+    }
+    return {
+      for (final choice in state.trackChoices(l10n)) choice.kind: choice.current,
+    };
+  }
+
+  Widget _poster(AggregatedItem item, double width) {
+    final tag = item.primaryImageTag ?? item.primaryImageTagField;
+    final path = item.rawData['PosterPath'] as String?;
+    String? url;
+    if (widget.viewModel.isSeerrOnly && path != null) {
+      url = seerrImageUrl(seerrPosterLargeBase, path);
+    } else if (tag != null) {
+      url = widget.viewModel.imageApi.getPrimaryImageUrl(
+        item.primaryImageItemId ?? item.id,
+        maxWidth: (width * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        tag: tag,
+      );
+    }
+    const fallback = Center(
+      child: Icon(Icons.movie_outlined, color: Colors.white54),
+    );
+    return SizedBox(
+      width: width,
+      child: AspectRatio(
+        aspectRatio: 2 / 3,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: ColoredBox(
+            color: const Color(0xFF252525),
+            child: url == null
+                ? fallback
+                : OfflineAwareImage(
+                    imageUrl: url,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, _, _) => fallback,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _metadata(AggregatedItem item, AppLocalizations l10n, double scale) {
+    final runtime = item.runtime;
+    final rating = item.officialRating?.trim();
+    final score = item.communityRating;
+    final parts = <Widget>[
+      if (item.productionYear case final year?) Text('$year'),
+      if (runtime != null && runtime > Duration.zero)
+        Text(formatRuntimeShort(runtime)),
+      if (rating != null && rating.isNotEmpty)
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.white60),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          padding: EdgeInsets.symmetric(horizontal: 6 * scale),
+          child: Text(rating),
+        ),
+      if (score != null)
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.star, size: 16 * scale, color: Colors.yellow),
+          SizedBox(width: 3 * scale),
+          Text(score.toStringAsFixed(1)),
+        ]),
+    ];
+    if (runtime != null && runtime > Duration.zero) {
+      final fraction = ((item.playedPercentage ?? 0) / 100).clamp(0.0, 1.0);
+      final position = item.playbackPosition ?? runtime * fraction;
+      final remaining =
+          runtime - (position.isNegative ? Duration.zero : position);
+      if (remaining > Duration.zero) {
+        final end = formatClockTime(widget.now().add(remaining), use24Hour: true);
+        parts.add(Text(l10n.endsAt(end)));
+      }
+    }
+    if (parts.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: 8 * scale),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(color: Colors.white70),
+        child: Wrap(
+          spacing: 7 * scale,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (var i = 0; i < parts.length; i++) ...[
+              if (i != 0) const Text('·'),
+              parts[i],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actionBar(
+    AggregatedItem item, {
+    required double scale,
+    required FocusNode? downTarget,
+    required String? version,
+  }) {
+    final buttons = DetailActionButtons(
+      key: _actions,
+      viewModel: widget.viewModel,
+      itemId: item.id,
+      selectedMediaSourceId: widget.selectedMediaSourceId,
+      onSelectedMediaSourceChanged: widget.onSelectedMediaSourceChanged,
+      tvPlayFocusNode: widget.initialFocusNode,
+      downTarget: downTarget ?? _sectionEntry,
+      onRequestFocus: (target) {
+        if (target != _sectionEntry) return KeyEventResult.ignored;
+        _enterSections();
+        return KeyEventResult.handled;
+      },
+      onArrowRightAtEnd: version == null ? null : _versionFocus.requestFocus,
+      autoPlay: widget.autoPlay,
+      actionsExpanded: widget.actionsExpanded,
+      onActionsExpandedChanged: widget.onActionsExpandedChanged,
+      modernStyle: true,
+      frosted: true,
+      omitTrackButtons: true,
+      overflowAsMenu: true,
+    );
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 16 * scale),
+      child: version == null
+          ? buttons
+          : Row(children: [
+              Expanded(child: buttons),
+              SizedBox(width: 8 * scale),
+              FocusableWrapper(
+                focusNode: _versionFocus,
+                disableScale: true,
+                enableLongPress: false,
+                focusColor: Colors.white,
+                onSelect: () =>
+                    _actions.currentState?.openTrackPicker(DetailButton.version),
+                onNavigateLeft: widget.initialFocusNode?.requestFocus,
+                onNavigateDown: downTarget?.requestFocus ?? _enterSections,
+                semanticLabel: '${AppLocalizations.of(context).version} $version',
+                child: Padding(
+                  padding: EdgeInsets.all(8 * scale),
+                  child: Text(AppLocalizations.of(context).version),
+                ),
+              ),
+            ]),
+    );
+  }
+
+  Widget _trackRow({
+    required String label,
+    required String value,
+    required double scale,
+    DetailButton? picker,
+    FocusNode? focus,
+    VoidCallback? onDown,
+  }) {
+    final row = Padding(
+      padding: EdgeInsets.symmetric(horizontal: 6 * scale, vertical: 5 * scale),
+      child: Row(children: [
+        SizedBox(
+          width: 87 * scale,
+          child: Text(label, style: const TextStyle(color: Colors.white70)),
+        ),
+        Expanded(child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis)),
+      ]),
+    );
+    if (picker == null) return row;
+    return FocusableWrapper(
+      focusNode: focus,
+      disableScale: true,
+      autoScroll: true,
+      enableLongPress: false,
+      focusColor: Colors.white,
+      borderRadius: 4,
+      onSelect: () => _actions.currentState?.openTrackPicker(picker),
+      onNavigateDown: onDown,
+      child: row,
+    );
+  }
+
+  Widget _details(AggregatedItem item, double scale) {
+    final l10n = AppLocalizations.of(context);
+    final showTracks = item.type != 'Series' && item.type != 'Season';
+    final choices = showTracks ? _choices(l10n) : const <DetailButton, String>{};
+    final audioChoice = choices[DetailButton.audio];
+    final subtitles = choices[DetailButton.subtitles];
+    final version = choices[DetailButton.version];
+    final streams = showTracks
+        ? mediaStreamsForItem(
+            item, selectedMediaSourceForItem(item, widget.selectedMediaSourceId),
+          )
+        : const <Map<String, dynamic>>[];
+    final video = streams.where((s) => s['Type'] == 'Video').firstOrNull;
+    final audio = streams.where((s) => s['Type'] == 'Audio');
+    final selectedIndex = widget.viewModel.selectedAudioIndex;
+    final currentAudio = audio
+            .where((s) => selectedIndex != null && s['Index'] == selectedIndex)
+            .firstOrNull ??
+        audio
+            .where((s) => audioChoice != null &&
+                (s['DisplayTitle'] ?? s['Language']) == audioChoice)
+            .firstOrNull ??
+        audio.where((s) => s['IsDefault'] == true).firstOrNull ??
+        audio.firstOrNull;
+    final language = currentAudio?['Language'] as String?;
+    final languageName = _trackLanguage(l10n, language);
+    final hideOverview = hidesMediaDescription(
+      itemType: item.type,
+      hideMediaDescription: widget.prefs.effectiveHideDetailsMediaDescription,
+    );
+    final overview = hideOverview ? '' : cleanOverview(item.overview).trim();
+    final seriesName = item.seriesName?.trim();
+    final season = item.parentIndexNumber;
+    final episode = item.indexNumber;
+    final playDown = audioChoice != null
+        ? _audioFocus
+        : (subtitles != null ? _subtitleFocus : null);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (item.type == 'Episode')
+          Wrap(spacing: 8 * scale, children: [
+            if (seriesName != null && seriesName.isNotEmpty) Text(seriesName),
+            if (season != null && episode != null) Text('S$season:E$episode'),
+          ]),
+        Text(
+          item.name,
+          style: TextStyle(
+            fontSize: 36 * scale,
+            height: 1.1,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        _metadata(item, l10n, scale),
+        if (currentAudio != null)
+          Padding(
+            padding: EdgeInsets.only(top: 8 * scale),
+            child: Row(children: [
+              Icon(Icons.translate, color: Colors.white70, size: 18 * scale),
+              SizedBox(width: 8 * scale),
+              Flexible(child: Text(languageName)),
+            ]),
+          ),
+        _actionBar(item, scale: scale, downTarget: playDown, version: version),
+        if (showTracks) ...[
+          _trackRow(
+            label: l10n.video,
+            value: video == null
+                ? '–'
+                : videoStreamSummary(video, unknownCodec: l10n.unknown).join(' · '),
+            scale: scale,
+          ),
+          _trackRow(
+            label: l10n.audio,
+            value: audioChoice ??
+                currentAudio?['DisplayTitle']?.toString() ?? languageName,
+            scale: scale,
+            picker: audioChoice == null ? null : DetailButton.audio,
+            focus: _audioFocus,
+            onDown: subtitles == null ? _enterSections : _subtitleFocus.requestFocus,
+          ),
+          _trackRow(
+            label: l10n.subtitles,
+            value: subtitles ?? l10n.none,
+            scale: scale,
+            picker: subtitles == null ? null : DetailButton.subtitles,
+            focus: _subtitleFocus,
+            onDown: _enterSections,
+          ),
+        ],
+        if (overview.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: 16 * scale),
+            child: Text(overview, maxLines: 6, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.viewModel.item;
+    if (item == null) return const SizedBox.shrink();
+    return ColoredBox(
+      color: const Color(0xFF141414),
+      child: LayoutBuilder(builder: (context, room) {
+        final scale = (room.maxWidth / 1280).clamp(0.8, 2.0);
+        final margin = 32 * scale;
+        final poster = _poster(item, room.maxWidth * 0.25);
+        final details = _details(item, scale);
+        return Padding(
+          padding: EdgeInsets.only(top: TopToolbar.baseHeightFor(context)),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(margin, 16 * scale, margin, margin),
+            child: DefaultTextStyle(
+              style: TextStyle(color: Colors.white, fontSize: 15 * scale),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (room.maxWidth < 600)
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      poster, SizedBox(height: 16 * scale), details,
+                    ])
+                  else
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      poster, SizedBox(width: margin), Expanded(child: details),
+                    ]),
+                  AimflixDetailAbschnitte(
+                    key: _sections,
+                    viewModel: widget.viewModel,
+                    prefs: widget.prefs,
+                    actions: _actions,
+                    onReturnToHeader: _returnToHeader,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+}

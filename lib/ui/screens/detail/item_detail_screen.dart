@@ -21,6 +21,9 @@ import 'package:moonfin_design/moonfin_design.dart';
 import 'package:playback_core/playback_core.dart';
 import 'package:server_core/server_core.dart';
 
+// aimflix: Der Detailkopf richtet sich nach dem aktuell gewählten Theme.
+import '../../../aimflix/aimflix_detail_content.dart';
+import '../../../aimflix/aimflix_theme.dart';
 import '../../../data/models/aggregated_item.dart';
 import '../../../data/repositories/item_mutation_repository.dart';
 import '../../../data/repositories/mdblist_repository.dart';
@@ -890,6 +893,23 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
           ],
         ),
       ),
+      // aimflix: Für unterstützte Medien ersetzt der LG-Kopf die Stilwahl.
+      ItemDetailState.ready
+          when aimflixThemeAktiv && aimflixDetailFuer(_viewModel.item?.type) =>
+        AimflixDetailContent(
+          viewModel: _viewModel,
+          prefs: _prefs,
+          selectedMediaSourceId: _selectedMediaSourceId,
+          initialFocusNode: _ensureInitialFocusNode(),
+          onSelectedMediaSourceChanged: (id) {
+            setState(() => _selectedMediaSourceId = id);
+            _viewModel.load(mediaSourceId: id);
+          },
+          autoPlay: widget.autoPlay,
+          actionsExpanded: _actionsExpanded,
+          onActionsExpandedChanged: (val) =>
+              setState(() => _actionsExpanded = val),
+        ),
       ItemDetailState.ready => switch (_style) {
         DetailScreenStyle.classic => _DetailContent(
           viewModel: _viewModel,

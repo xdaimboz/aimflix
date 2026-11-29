@@ -1,0 +1,479 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:jellyfin_preference/jellyfin_preference.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:moonfin/aimflix/aimflix_detail_content.dart';
+import 'package:moonfin/aimflix/aimflix_theme.dart';
+import 'package:moonfin/auth/repositories/session_repository.dart';
+import 'package:moonfin/auth/repositories/user_repository.dart';
+import 'package:moonfin/data/repositories/item_mutation_repository.dart';
+import 'package:moonfin/data/repositories/mdblist_repository.dart';
+import 'package:moonfin/data/repositories/offline_repository.dart';
+import 'package:moonfin/data/repositories/tmdb_repository.dart';
+import 'package:moonfin/data/services/plugin_sync_service.dart';
+import 'package:moonfin/data/services/row_data_source.dart';
+import 'package:moonfin/data/viewmodels/item_detail_view_model.dart';
+import 'package:moonfin/l10n/app_localizations.dart';
+import 'package:moonfin/preference/preference_constants.dart' show RecommendationSystemSource;
+import 'package:moonfin/preference/seerr_preferences.dart';
+import 'package:moonfin/preference/user_preferences.dart';
+import 'package:moonfin/ui/screens/detail/item_detail_screen.dart';
+import 'package:moonfin/ui/screens/detail/nouveau/discovery/nouveau_discovery_section.dart';
+import 'package:moonfin/ui/screens/detail/nouveau/episodes/nouveau_episodes_section.dart';
+import 'package:moonfin/ui/screens/detail/nouveau/episodes/nouveau_season_selector.dart';
+import 'package:moonfin/ui/screens/detail/nouveau/people/nouveau_people_section.dart';
+import 'package:moonfin/ui/theme/app_theme.dart';
+import 'package:moonfin/util/platform_detection.dart';
+import 'package:moonfin_design/moonfin_design.dart';
+import 'package:playback_core/playback_core.dart';
+import 'package:server_core/server_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Client extends Mock implements MediaServerClient {}
+
+class _Items extends Mock implements ItemsApi {}
+
+class _Library extends Mock implements UserLibraryApi {}
+
+class _Images extends Mock implements ImageApi {}
+
+class _Plugins extends Mock implements PluginSyncService {}
+
+class _Session extends Mock implements SessionRepository {}
+
+class _Offline extends Mock implements OfflineRepository {}
+
+class _Playback extends Mock implements PlaybackManager {}
+
+class _Queue extends Mock implements QueueService {}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('der aimflix-Zweig steht in _buildBody vor den Moonfin-Stilen', () {
+    final source = File('lib/ui/screens/detail/item_detail_screen.dart')
+        .readAsStringSync();
+    final body = source.substring(source.indexOf('Widget _buildBody('));
+    final beforeStyles = body.substring(0, body.indexOf('switch (_style)'));
+    expect(beforeStyles, matches(RegExp(
+      r'ItemDetailState\.ready\s+when\s+aimflixThemeAktiv\s*&&\s*'
+      r'aimflixDetailFuer\(_viewModel\.item\?\.type\)\s*=>\s*AimflixDetailContent\(',
+    )));
+  });
+
+  test('nur die sechs Video-Typen verwenden die aimflix-Detailseite', () {
+    for (final type in ['Movie', 'Series', 'Season', 'Episode', 'Video', 'MusicVideo']) {
+      expect(aimflixDetailFuer(type), isTrue, reason: type);
+    }
+    for (final type in ['BoxSet', 'Playlist', 'Photo', 'Audio', null]) {
+      expect(aimflixDetailFuer(type), isFalse, reason: type);
+    }
+  });
+
+  group('Detailkopf am Fernseher', () {
+    late UserPreferences prefs;
+    late _Client client;
+    late _Items items;
+    late FocusNode play;
+
+    setUp(() async {
+      PlatformDetection.setInterfaceLayout(InterfaceLayout.tv);
+      ThemeRegistry.registerStoreTheme(aimflixThemeSpec);
+      ThemeRegistry.setActiveById('aimflix');
+      SharedPreferences.setMockInitialValues({});
+      final store = PreferenceStore();
+      await store.init();
+      prefs = UserPreferences(store);
+      play = FocusNode();
+      client = _Client();
+      items = _Items();
+      final library = _Library();
+      final plugins = _Plugins();
+      final offline = _Offline();
+      final playback = _Playback();
+      when(() => library.supportsNumericUserRatings).thenReturn(false);
+      when(() => plugins.pluginAvailable).thenReturn(false);
+      when(() => plugins.seerrAvailable).thenReturn(false);
+      when(() => offline.getItem(any())).thenAnswer((_) async => null);
+      when(() => offline.getSeriesEpisodes(any())).thenAnswer((_) async => const []);
+      when(() => offline.getSeasonEpisodes(any())).thenAnswer((_) async => const []);
+      when(() => playback.queueService).thenReturn(_Queue());
+      when(() => client.itemsApi).thenReturn(items);
+      when(() => client.userLibraryApi).thenReturn(library);
+      when(() => client.imageApi).thenReturn(_Images());
+      when(() => client.baseUrl).thenReturn('http://test-server');
+      when(() => client.serverType).thenReturn(ServerType.jellyfin);
+      GetIt.instance
+        ..registerSingleton<UserPreferences>(prefs)
+        ..registerSingleton<UserRepository>(UserRepository())
+        ..registerSingleton<MediaServerClient>(client)
+        ..registerSingleton<RowDataSource>(RowDataSource(client))
+        ..registerSingleton<PluginSyncService>(plugins)
+        ..registerSingleton<PlaybackManager>(playback)
+        ..registerSingleton<OfflineRepository>(offline)
+        ..registerSingleton<SeerrPreferences>(SeerrPreferences(store, _Session()));
+    });
+
+    tearDown(() async {
+      play.dispose();
+      await GetIt.instance.reset();
+      ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+      ThemeRegistry.removeStoreTheme('aimflix');
+      PlatformDetection.setInterfaceLayout(InterfaceLayout.automatic);
+    });
+
+    Future<void> show(
+      WidgetTester tester,
+      Map<String, dynamic> fields, {
+      String? selectedSource,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 720);
+      addTearDown(tester.view.reset);
+      final data = <String, dynamic>{
+        'Id': 'film',
+        'Name': 'Der Aufbruch',
+        'Type': 'Movie',
+        ...fields,
+      };
+      when(
+        () => items.getItem('film', mediaSourceId: any(named: 'mediaSourceId')),
+      ).thenAnswer((_) async => data);
+      final tmdb = TmdbRepository(client);
+      final vm = ItemDetailViewModel(
+        itemId: 'film',
+        client: client,
+        mutations: ItemMutationRepository(client),
+        mdbListRepository: MdbListRepository(client, tmdb),
+        tmdbRepository: tmdb,
+      );
+      addTearDown(vm.dispose);
+      await vm.load();
+      expect(vm.state, ItemDetailState.ready);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('de'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.buildTheme(aimflixThemeSpec),
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: vm,
+              builder: (context, _) => AimflixDetailContent(
+                viewModel: vm,
+                prefs: prefs,
+                selectedMediaSourceId: selectedSource,
+                initialFocusNode: play,
+                onSelectedMediaSourceChanged: (_) {},
+                actionsExpanded: false,
+                onActionsExpandedChanged: (_) {},
+                now: () => DateTime(2026, 11, 29, 19, 12),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    const film = {
+      'ProductionYear': 2026,
+      'RunTimeTicks': 125 * 600000000,
+      'UserData': {'PlaybackPositionTicks': 20 * 600000000},
+    };
+
+    Map<String, dynamic> episode(int season) => {
+      'Id': 's${season}e1',
+      'Name': 'Auftakt $season',
+      'Type': 'Episode',
+      'ParentIndexNumber': season,
+      'IndexNumber': 1,
+    };
+
+    const tracks = [
+      {'Type': 'Video', 'Index': 0, 'Codec': 'hevc'},
+      {'Type': 'Audio', 'Index': 1, 'Language': 'jpn', 'DisplayTitle': 'AAC'},
+      {'Type': 'Subtitle', 'Index': 2, 'Language': 'deu'},
+    ];
+
+    for (final type in ['Series', 'Season']) {
+      testWidgets('$type überspringt die Spuren und fokussiert direkt die Folgen', (tester) async {
+        final result = {'Items': [episode(1)]};
+        when(() => items.getEpisodes('film', fields: any(named: 'fields')))
+            .thenAnswer((_) async => result);
+        when(() => items.getEpisodes('serie', seasonId: 'film', fields: any(named: 'fields')))
+            .thenAnswer((_) async => result);
+        await show(tester, {
+          'Type': type,
+          if (type == 'Season') 'SeriesId': 'serie',
+          'MediaStreams': tracks,
+        });
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.translate), findsNothing);
+        for (final text in ['Video', 'Audio', 'Untertitel', 'Japanisch']) {
+          expect(find.text(text), findsNothing);
+        }
+        expect(play.hasPrimaryFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<NouveauEpisodesSection>(),
+          isNotNull,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        final whiteFocusBorder = find.byWidgetPredicate((widget) {
+          if (widget is! Container) return false;
+          final decoration = widget.decoration;
+          final border = decoration is BoxDecoration ? decoration.border : null;
+          return border is Border && border.top.color == Colors.white &&
+              border.top.width == aimflixThemeSpec.borders.focusBorder.width;
+        });
+        expect(find.descendant(
+          of: find.byType(NouveauEpisodesSection),
+          matching: whiteFocusBorder,
+        ), findsWidgets);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+        expect(play.hasPrimaryFocus, isTrue);
+      });
+    }
+
+    for (final type in ['Movie', 'Episode', 'Video', 'MusicVideo']) {
+      testWidgets('$type zeigt Tonsprach- und Spurzeilen', (tester) async {
+        await show(tester, {'Type': type, 'MediaStreams': tracks});
+        expect(find.byIcon(Icons.translate), findsOneWidget);
+        for (final text in ['Japanisch', 'Video', 'Audio', 'Untertitel']) {
+          expect(find.text(text), findsOneWidget);
+        }
+      });
+    }
+
+    testWidgets('ein Film ohne Besetzung oder ähnliche Titel endet am Kopf', (tester) async {
+      await show(tester, {
+        'MediaStreams': [
+          {'Type': 'Audio', 'Index': 1, 'Language': 'jpn', 'DisplayTitle': 'AAC'},
+        ],
+      });
+      expect(find.text('Japanisch'), findsOneWidget);
+      expect(find.byType(NouveauSeasonSelector), findsNothing);
+      expect(find.byType(NouveauEpisodesSection), findsNothing);
+      expect(find.byType(NouveauPeopleSection), findsNothing);
+      expect(find.byType(NouveauDiscoverySection), findsNothing);
+    });
+
+    testWidgets('eine Serie lädt die Folgen beider Staffeln für den Selektor', (tester) async {
+      when(() => items.getSeasons('film', fields: any(named: 'fields')))
+          .thenAnswer((_) async => {
+            'Items': [
+              for (final number in [1, 2])
+                {'Id': 's$number', 'Type': 'Season', 'IndexNumber': number, 'Name': 'Staffel $number'},
+            ],
+          });
+      when(() => items.getEpisodes('film', fields: any(named: 'fields')))
+          .thenAnswer((_) async => {'Items': [episode(1), episode(2)]});
+      await show(tester, {'Type': 'Series'});
+      await tester.pumpAndSettle();
+      expect(tester.widget<NouveauSeasonSelector>(find.byType(NouveauSeasonSelector))
+          .seasonNumbers, [1, 2]);
+      expect(find.text('Staffel 2'), findsOneWidget);
+      expect(find.textContaining('Auftakt 1'), findsWidgets);
+      expect(find.textContaining('Auftakt 2'), findsWidgets);
+    });
+
+    testWidgets('von der letzten Spur gelangt der Fokus zur Regie und zurück', (tester) async {
+      await show(tester, {
+        'People': [{'Id': 'director', 'Name': 'Ada', 'Type': 'Director'}],
+        'MediaStreams': [
+          {'Type': 'Subtitle', 'Index': 1, 'Language': 'deu', 'DisplayTitle': 'Deutsch'},
+        ],
+      });
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+      await press(LogicalKeyboardKey.arrowDown);
+      final subtitle = Focus.of(tester.element(find.text('Untertitel')));
+      expect(subtitle.hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<NouveauPeopleSection>(),
+        isNotNull,
+      );
+      await press(LogicalKeyboardKey.arrowUp);
+      expect(subtitle.hasPrimaryFocus, isTrue);
+    });
+
+    for (final type in ['Season', 'Episode']) {
+      testWidgets('$type zeigt nur die Folgen der aktuellen Staffel', (tester) async {
+        final seasonId = type == 'Season' ? 'film' : 'staffel2';
+        when(() => items.getEpisodes('serie', seasonId: seasonId, fields: any(named: 'fields')))
+            .thenAnswer((_) async => {'Items': [episode(2)]});
+        when(() => items.getEpisodes('serie', fields: any(named: 'fields')))
+            .thenAnswer((_) async => {'Items': [episode(1), episode(2)]});
+        await show(tester, {
+          'Type': type, 'SeriesId': 'serie', 'SeasonId': seasonId, 'ParentIndexNumber': 2,
+        });
+        await tester.pumpAndSettle();
+        expect(find.byType(NouveauSeasonSelector), findsNothing);
+        expect(find.textContaining('Auftakt 2'), findsWidgets);
+        expect(find.textContaining('Auftakt 1'), findsNothing);
+      });
+    }
+
+    testWidgets('Runter und Hoch verbinden Kopf, Besetzung und Ähnliches', (tester) async {
+      await prefs.set(UserPreferences.recommendationSystemSource, RecommendationSystemSource.server);
+      when(() => items.getSimilarItems('film', limit: any(named: 'limit'), bypass: 'moonfin'))
+          .thenAnswer((_) async => {
+            'Items': [{'Id': 'film2', 'Name': 'Die Rückkehr', 'Type': 'Movie'}],
+          });
+      await show(tester, {
+        'People': [{'Id': 'person', 'Name': 'Ada', 'Type': 'Actor'}],
+      });
+      bool focusedInside<T extends Widget>() => FocusManager
+          .instance.primaryFocus?.context?.findAncestorWidgetOfExactType<T>() != null;
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      expect(play.hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(focusedInside<NouveauPeopleSection>(), isTrue);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(focusedInside<NouveauDiscoverySection>(), isTrue);
+      expect(tester.getRect(find.byType(NouveauDiscoverySection)).bottom, lessThanOrEqualTo(721));
+      await press(LogicalKeyboardKey.arrowUp);
+      expect(focusedInside<NouveauPeopleSection>(), isTrue);
+      await press(LogicalKeyboardKey.arrowUp);
+      expect(play.hasPrimaryFocus, isTrue);
+    });
+
+    List<String?> metadata(WidgetTester tester) => tester.widgetList<Text>(
+      find.descendant(
+        of: find.ancestor(of: find.text('2026'), matching: find.byType(Wrap)).first,
+        matching: find.byType(Text),
+      ),
+    ).map((text) => text.data).toList();
+
+    testWidgets('Angaben und Endzeit verwenden die Restlaufzeit', (tester) async {
+      await show(tester, {...film, 'OfficialRating': 'FSK-18', 'CommunityRating': 6.7});
+      expect(metadata(tester), [
+        '2026', '·', '2h 5m', '·', 'FSK-18', '·', '6.7', '·', 'Endet um 20:57',
+      ]);
+      expect(find.byIcon(Icons.star), findsOneWidget);
+    });
+
+    testWidgets('fehlende Freigabe und Bewertung lassen keine Trenner übrig', (tester) async {
+      await show(tester, film);
+      expect(metadata(tester), ['2026', '·', '2h 5m', '·', 'Endet um 20:57']);
+    });
+
+    testWidgets('Serienname und Folgennummer stehen über dem Folgentitel', (tester) async {
+      await show(tester, {
+        'Type': 'Episode',
+        'SeriesName': 'Heimkehr',
+        'ParentIndexNumber': 1,
+        'IndexNumber': 2,
+      });
+      final titleTop = tester.getTopLeft(find.text('Der Aufbruch')).dy;
+      for (final label in ['Heimkehr', 'S1:E2']) {
+        expect(tester.getBottomLeft(find.text(label)).dy, lessThanOrEqualTo(titleTop));
+      }
+    });
+
+    testWidgets('Abspielen erhält den Startfokus', (tester) async {
+      await show(tester, {});
+      expect(find.byType(DetailActionButtons), findsOneWidget);
+      expect(play.hasPrimaryFocus, isTrue);
+      expect(Focus.of(tester.element(find.text('Abspielen'))), same(play));
+    });
+
+    testWidgets('Pfeil runter und OK öffnen die Audiospurwahl', (tester) async {
+      await prefs.set(UserPreferences.preferDefaultAudioTrack, true);
+      await show(tester, {
+        'MediaStreams': [
+          {
+            'Type': 'Audio', 'Index': 1, 'Language': 'eng',
+            'DisplayTitle': 'English 5.1', 'IsDefault': true,
+          },
+          {
+            'Type': 'Audio', 'Index': 2, 'Language': 'deu',
+            'DisplayTitle': 'Deutsch Stereo',
+          },
+          {
+            'Type': 'Subtitle', 'Index': 3, 'Language': 'eng',
+            'DisplayTitle': 'English SDH',
+          },
+        ],
+      });
+      expect(find.text('Englisch'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(Focus.of(tester.element(find.text('Audio'))).hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text('Audiospur'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text('Deutsch Stereo'), findsOneWidget);
+      expect(find.text('Deutsch'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text('Untertitelspur'), findsOneWidget);
+    });
+
+    testWidgets('das Plakat sitzt neben dem Titel und die gewählte Version liefert das Video', (tester) async {
+      await show(tester, {
+        'Overview': 'Eine Reise beginnt.',
+        'MediaSources': [
+          {
+            'Id': 'hd', 'Name': 'HD',
+            'MediaStreams': [{'Type': 'Video', 'Codec': 'h264'}],
+          },
+          {
+            'Id': 'uhd', 'Name': 'UHD',
+            'MediaStreams': [{'Type': 'Video', 'Codec': 'hevc'}],
+          },
+        ],
+      }, selectedSource: 'uhd');
+      final poster = tester.getRect(find.byWidgetPredicate(
+        (widget) => widget is AspectRatio && widget.aspectRatio == 2 / 3,
+      ));
+      final title = tester.getTopLeft(find.text('Der Aufbruch'));
+      expect(poster.width, 320);
+      expect(poster.height, 480);
+      expect(poster.top, title.dy);
+      expect(poster.right, lessThan(title.dx));
+      expect(find.text('HEVC'), findsOneWidget);
+      expect(find.text('H264'), findsNothing);
+      expect(find.text('Version'), findsOneWidget);
+      final overview = tester.widget<Text>(find.text('Eine Reise beginnt.'));
+      expect(overview.maxLines, 6);
+      expect(overview.overflow, TextOverflow.ellipsis);
+    });
+
+    testWidgets('ohne Overview endet die Textspalte an den Spuren', (tester) async {
+      await show(tester, {'Overview': '   '});
+      final column = tester.widget<Column>(find.ancestor(
+        of: find.text('Der Aufbruch'), matching: find.byType(Column),
+      ).first);
+      expect(find.descendant(
+        of: find.byWidget(column.children.last), matching: find.text('Untertitel'),
+      ), findsOneWidget);
+    });
+  });
+}
