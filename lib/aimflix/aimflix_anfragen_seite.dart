@@ -9,8 +9,10 @@ import '../auth/repositories/session_repository.dart';
 import '../data/repositories/seerr_repository.dart';
 import '../data/services/seerr/seerr_api_models.dart';
 import '../data/viewmodels/seerr_requests_view_model.dart';
+import '../l10n/app_localizations.dart';
 import '../preference/seerr_preferences.dart';
 import '../ui/navigation/destinations.dart';
+import '../ui/navigation/route_lifecycle_observer.dart';
 import '../ui/widgets/focus/locked_focus_row.dart';
 import '../ui/widgets/navigation_layout.dart';
 import '../ui/widgets/offline_aware_image.dart';
@@ -31,6 +33,12 @@ enum _Bereich {
 
 const _verlaufLimit = 30;
 typedef _Eintrag = ({SeerrRequest anfrage, SeerrRequestsViewModel modell});
+
+int? _medienstatus(SeerrRequest anfrage) =>
+    anfrage.is4k ? anfrage.media?.status4k : anfrage.media?.status;
+
+bool _istOffen(SeerrRequest anfrage, Set<int> downloadIds) =>
+    !downloadIds.contains(anfrage.id) && _medienstatus(anfrage) != SeerrMediaStatus.available;
 
 // load() liest den Startfilter aus den Preferences. Jede Reihe gibt hier
 // ihren festen Filter vor, ohne Moonfins gespeicherte Auswahl zu verändern.
@@ -53,72 +61,159 @@ class AimflixAnfragenSeite extends StatefulWidget {
   State<AimflixAnfragenSeite> createState() => _AimflixAnfragenSeiteState();
 }
 
-class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> {
+class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteAware {
   final _modelle = <SeerrRequestFilter, SeerrRequestsViewModel>{};
   final _reihen = {
     for (final bereich in _Bereich.values)
       bereich: GlobalKey<LockedFocusRowState<_Eintrag>>(),
   };
   final _fokus = RowFocusCoordinator();
+  ModalRoute<dynamic>? _route;
+  int _ladevorgang = 0;
+  int? _fokusId;
+  final _ladeumfang = <SeerrRequestFilter, int>{};
   bool _laedt = true;
   bool _erreichbar = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (aimflixThemeAktiv) unawaited(_laden());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route == null || route == _route) return;
+    if (_route != null) _modelleVerwerfen();
+    routeLifecycleObserver.unsubscribe(this);
+    _route = route;
+    routeLifecycleObserver.subscribe(this, route);
+  }
+
+  @override
+  void didPush() {
+    if (aimflixThemeAktiv && _route!.isCurrent) unawaited(_laden());
+  }
+
+  @override
+  void didPushNext() {
+    if (!_laedt) {
+      for (final eintrag in _modelle.entries) {
+        _ladeumfang[eintrag.key] = eintrag.value.state.requests.length;
+      }
+    }
+    _modelleVerwerfen();
+  }
+
+  @override
+  void didPopNext() {
+    if (aimflixThemeAktiv) {
+      setState(() => _laedt = true);
+      unawaited(_laden());
+    }
   }
 
   Future<void> _laden() async {
+    final vorgang = ++_ladevorgang;
+    final fokusId = _fokusId;
+    _erreichbar = false;
     try {
       final repo = await GetIt.instance.getAsync<SeerrRepository>();
-      if (!mounted) return;
+      if (vorgang != _ladevorgang) return;
       await repo.ensureInitialized();
-      if (!mounted || !repo.isAvailable) return;
+      if (vorgang != _ladevorgang || !repo.isAvailable) return;
       for (final filter in _Bereich.values.expand((bereich) => bereich.filter)) {
         _modelle[filter] = SeerrRequestsViewModel(repo, _ReihenFilter(filter));
       }
-      await Future.wait(_modelle.values.map((modell) => modell.load()));
-      if (!mounted) return;
+      await Future.wait(_modelle.entries.map((eintrag) async {
+        final modell = eintrag.value;
+        await modell.load();
+        // Beim Zurückkehren auch bereits durchblätterte Karten wieder laden.
+        final anzahl = _ladeumfang[eintrag.key] ?? 0;
+        while (vorgang == _ladevorgang && modell.state.hasMore &&
+            modell.state.requests.length < anzahl) {
+          final vorher = modell.state.requests.length;
+          await modell.loadMore();
+          if (modell.state.requests.length == vorher) break;
+        }
+      }));
+      if (vorgang != _ladevorgang) return;
       _erreichbar = _modelle.values.every((modell) => modell.state.error == null);
+      if (!_erreichbar) return;
+      // Bei einer vollständig ausgeblendeten Startseite käme der Fokus zu früh.
+      final downloadIds = _downloadIds;
+      for (final filter in _Bereich.anfragen.filter) {
+        final modell = _modelle[filter]!;
+        while (modell.state.hasMore && !modell.state.requests.any((r) => _istOffen(r, downloadIds))) {
+          final vorher = modell.state.requests.length;
+          await modell.loadMore();
+          if (vorgang != _ladevorgang) return;
+          if (modell.state.requests.length == vorher) break;
+        }
+      }
       for (final modell in _modelle.values) {
         modell.addListener(_aktualisieren);
       }
     } catch (_) {
       // Auch ein fehlender Proxy oder eine abgelaufene Sitzung landet im Hinweis.
-      _erreichbar = false;
+      if (vorgang == _ladevorgang) _erreichbar = false;
     } finally {
-      if (mounted) {
+      if (vorgang == _ladevorgang) {
         setState(() => _laedt = false);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
-          for (final key in _reihen.values) {
-            final reihe = key.currentState;
-            if (reihe == null) continue;
-            reihe.requestFocusAt(0);
-            break;
-          }
+          if (vorgang != _ladevorgang || _route?.isCurrent != true) return;
+          _fokusWiederherstellen(fokusId);
         });
       }
     }
   }
 
+  void _fokusWiederherstellen(int? anfrageId) {
+    LockedFocusRowState<_Eintrag>? ersteReihe;
+    for (final key in _reihen.values) {
+      final reihe = key.currentState;
+      if (reihe == null) continue;
+      ersteReihe ??= reihe;
+      final index = reihe.widget.items.indexWhere((e) => e.anfrage.id == anfrageId);
+      if (index < 0) continue;
+      reihe.requestFocusAt(index);
+      Scrollable.ensureVisible(reihe.context, alignment: 0.25);
+      return;
+    }
+    if (ersteReihe != null) {
+      ersteReihe.requestFocusAt(0);
+    } else {
+      NavigationLayout.focusNavbar();
+    }
+  }
+
   void _aktualisieren() => setState(() {});
 
-  @override
-  void dispose() {
+  void _modelleVerwerfen() {
+    _ladevorgang++;
+    _laedt = true;
     for (final modell in _modelle.values) {
       modell.removeListener(_aktualisieren);
       modell.dispose();
     }
+    _modelle.clear();
+  }
+
+  @override
+  void dispose() {
+    routeLifecycleObserver.unsubscribe(this);
+    _modelleVerwerfen();
     super.dispose();
   }
 
+  Set<int> get _downloadIds => {
+    for (final anfrage in _modelle[SeerrRequestFilter.processing]!.state.requests)
+      anfrage.id,
+  };
+
   List<_Eintrag> _eintraege(_Bereich bereich) {
     final nachId = <int, _Eintrag>{};
+    final downloadIds = bereich == _Bereich.anfragen ? _downloadIds : null;
     for (final filter in bereich.filter) {
       final modell = _modelle[filter]!;
       for (final anfrage in modell.state.requests) {
+        if (downloadIds != null && !_istOffen(anfrage, downloadIds)) continue;
         nachId[anfrage.id] = (anfrage: anfrage, modell: modell);
       }
     }
@@ -139,13 +234,14 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> {
       final modell = _modelle[filter]!;
       if (!modell.state.hasMore) continue;
       final letzte = liste.lastIndexWhere((eintrag) => eintrag.modell == modell);
+      // Eine vollständig ausgeblendete Seite hat keine Karte zum Weiterblättern.
+      if (letzte < 0) _mehrLaden(bereich, modell);
       if (letzte >= 0 && letzte + 1 < ende) ende = letzte + 1;
     }
     return liste.take(ende).toList();
   }
 
-  void _mehrLaden(_Bereich bereich, _Eintrag letzter) {
-    final modell = letzter.modell;
+  void _mehrLaden(_Bereich bereich, SeerrRequestsViewModel modell) {
     if (!modell.state.hasMore || modell.state.isLoadingMore) return;
     if (bereich == _Bereich.verlauf && modell.state.requests.length >= _verlaufLimit) {
       return;
@@ -153,7 +249,7 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> {
     // LockedFocusRow meldet Änderungen auch während des Layouts. Die Prüfung
     // im ViewModel verhindert doppelte Abrufe durch Scrollende und Fokus.
     scheduleMicrotask(() {
-      if (mounted) unawaited(modell.loadMore());
+      if (_modelle[modell.state.filter] == modell) unawaited(modell.loadMore());
     });
   }
 
@@ -247,7 +343,7 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> {
             NotificationListener<ScrollEndNotification>(
               onNotification: (event) {
                 if (event.metrics.extentAfter == 0 && event.metrics.maxScrollExtent > 0) {
-                  _mehrLaden(bereich, liste.last);
+                  _mehrLaden(bereich, liste.last.modell);
                 }
                 return false;
               },
@@ -265,12 +361,13 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> {
                   }
                   return !hoch || NavigationLayout.focusNavbar();
                 },
-                onIndexChanged: (index, _) {
+                onIndexChanged: (index, eintrag) {
+                  _fokusId = eintrag.anfrage.id;
                   if (index == liste.length - 1) {
-                    _mehrLaden(bereich, liste.last);
+                    _mehrLaden(bereich, liste.last.modell);
                   }
                 },
-                onRightEdge: () => _mehrLaden(bereich, liste.last),
+                onRightEdge: () => _mehrLaden(bereich, liste.last.modell),
                 onTap: (_, eintrag) => _oeffnen(eintrag),
                 itemBuilder: (_, eintrag, _, fokus) => GestureDetector(
                   onTap: () => _oeffnen(eintrag),
@@ -290,6 +387,32 @@ class _Karte extends StatelessWidget {
   final bool fokus;
   final double skala;
 
+  (String, Color) _status(SeerrRequest anfrage, AppLocalizations l10n) {
+    const offen = Color(0xFF795019);
+    const genehmigt = Color(0xFF28547A);
+    const verfuegbar = Color(0xFF27603D);
+    const fehler = Color(0xFF873636);
+    if (anfrage.status == SeerrRequest.statusDeclined) return (l10n.declinedStatus, fehler);
+    if (anfrage.status == SeerrRequest.statusFailed) return (l10n.failedStatus, fehler);
+
+    final queue = anfrage.is4k ? anfrage.media?.downloadStatus4k : anfrage.media?.downloadStatus;
+    return switch (_medienstatus(anfrage)) {
+      SeerrMediaStatus.pending => (l10n.pendingStatus, offen),
+      SeerrMediaStatus.processing || SeerrMediaStatus.partiallyAvailable
+          when queue?.isNotEmpty == true => (l10n.processingStatus, genehmigt),
+      SeerrMediaStatus.processing => (l10n.seerrRequestedStatus, genehmigt),
+      SeerrMediaStatus.partiallyAvailable => (l10n.partiallyAvailable, verfuegbar),
+      SeerrMediaStatus.available => (l10n.seerrAvailableStatus, verfuegbar),
+      SeerrMediaStatus.blocklisted => (l10n.blocklistedStatus, fehler),
+      SeerrMediaStatus.deleted => (l10n.deletedStatus, fehler),
+      _ => switch (anfrage.status) {
+        SeerrRequest.statusPending => (l10n.pendingStatus, offen),
+        SeerrRequest.statusCompleted => (l10n.seerrAvailableStatus, verfuegbar),
+        _ => (l10n.approvedStatus, genehmigt),
+      },
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final anfrage = eintrag.anfrage;
@@ -298,16 +421,10 @@ class _Karte extends StatelessWidget {
     final media = anfrage.media;
     final titel = media?.title ?? media?.name ?? summary?.title ?? 'Unbekannter Titel';
     final pfad = media?.posterPath ?? summary?.posterPath;
-    final name = anfrage.requestedBy?.bestName ?? 'Unbekannt';
+    final name = anfrage.requestedBy?.bestName.split('@').first ?? 'Unbekannt';
     final istDownload = state.filter == SeerrRequestFilter.processing;
     final download = istDownload ? state.downloadFor(anfrage) : null;
-    final (status, farbe) = switch (state.filter) {
-      SeerrRequestFilter.pending => ('Ausstehend', const Color(0xFF795019)),
-      SeerrRequestFilter.approved => ('Genehmigt', const Color(0xFF28547A)),
-      SeerrRequestFilter.processing => ('In Bearbeitung', const Color(0xFF28547A)),
-      SeerrRequestFilter.available => ('Verfügbar', const Color(0xFF27603D)),
-      _ => ('Angefragt', const Color(0xFF454545)),
-    };
+    final (status, farbe) = _status(anfrage, AppLocalizations.of(context));
     final text = TextStyle(
       color: Colors.white,
       fontSize: 18 * skala,

@@ -14,6 +14,7 @@ import 'package:moonfin/data/services/seerr/seerr_api_models.dart';
 import 'package:moonfin/data/services/seerr/seerr_models.dart';
 import 'package:moonfin/l10n/app_localizations.dart';
 import 'package:moonfin/ui/navigation/destinations.dart';
+import 'package:moonfin/ui/navigation/route_lifecycle_observer.dart';
 import 'package:moonfin/ui/widgets/navigation_layout.dart';
 import 'package:moonfin/ui/widgets/seerr_download_progress_bar.dart';
 import 'package:moonfin_design/moonfin_design.dart';
@@ -64,17 +65,22 @@ class _FakeSeerr extends Fake implements SeerrRepository {
       SeerrMediaSummary(title: 'Titel $tmdbId');
 }
 
-SeerrRequest _request(int id, String date, {bool pending = false, bool download = false}) =>
+SeerrRequest _request(int id, String date, {
+  bool pending = false,
+  bool download = false,
+  int? mediaStatus,
+  SeerrUser user = const SeerrUser(id: 7, displayName: 'Liam'),
+}) =>
     SeerrRequest(
       id: id,
       type: 'tv',
       status: pending ? SeerrRequest.statusPending : SeerrRequest.statusApproved,
       createdAt: date,
-      requestedBy: const SeerrUser(id: 7, displayName: 'Liam'),
+      requestedBy: user,
       media: SeerrMedia(
         id: id,
         tmdbId: id,
-        status: download ? SeerrMediaStatus.processing : null,
+        status: download ? SeerrMediaStatus.processing : mediaStatus,
         downloadStatus: download
             ? const [SeerrDownloadingItem(
                 downloadId: 'a', size: 100, sizeLeft: 25, timeLeft: '00:04:00',
@@ -89,6 +95,7 @@ Future<void> _pump(WidgetTester tester) async {
   addTearDown(tester.view.reset);
   final router = GoRouter(
     initialLocation: Destinations.seerrRequests,
+    observers: [routeLifecycleObserver],
     routes: [
       GoRoute(
         path: Destinations.seerrRequests,
@@ -138,7 +145,10 @@ void main() {
       'pending': [_request(1, '2026-01-01', pending: true)],
       'approved': [_request(2, '2026-02-01')],
       'processing': [_request(3, '2026-01-01', download: true)],
-      'available': [_request(4, '2025-01-01'), _request(5, '2026-01-01')],
+      'available': [
+        _request(4, '2025-01-01', mediaStatus: SeerrMediaStatus.available),
+        _request(5, '2026-01-01', mediaStatus: SeerrMediaStatus.available),
+      ],
     });
     await _pump(tester);
     double top(String label) => tester.getTopLeft(find.text(label)).dy;
@@ -171,12 +181,95 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Leere optionale Reihen verschwinden', (tester) async {
+  testWidgets('Dieselbe Anfrage erscheint nur als laufender Download', (tester) async {
+    repo.rows['approved'] = [
+      _request(42, '2026-11-01'),
+      _request(43, '2026-11-02', mediaStatus: SeerrMediaStatus.available),
+    ];
+    repo.rows['processing'] = [_request(42, '2026-11-01', download: true)];
+    await _pump(tester);
+    expect(find.text('Keine offenen Anfragen'), findsOneWidget);
+    expect(find.text('Downloads'), findsOneWidget);
+    expect(find.text('In Bearbeitung'), findsOneWidget);
+    expect(find.text('angefragt von Liam'), findsOneWidget);
+    expect(find.text('Genehmigt'), findsNothing);
+    await _key(tester, LogicalKeyboardKey.select);
+    expect(find.text('/seerr/media/42?mediaType=tv'), findsOneWidget);
+  });
+
+  testWidgets('Medienstatus bestimmt das Etikett auch im approved-Filter', (tester) async {
+    repo.rows['approved'] = [
+      _request(44, '2026-11-01', mediaStatus: SeerrMediaStatus.partiallyAvailable),
+    ];
+    await _pump(tester);
+    expect(find.text('Teilweise verfügbar'), findsOneWidget);
+    expect(find.text('Genehmigt'), findsNothing);
+  });
+
+  testWidgets('Erste offene Karte hinter einer Seite verfügbarer Medien erhält Fokus', (tester) async {
+    repo.rows['approved'] = [
+      for (var id = 21; id > 1; id--)
+        _request(id, '2026-11-01', mediaStatus: SeerrMediaStatus.available),
+      _request(1, '2026-11-01'),
+    ];
+    await _pump(tester);
+    expect(repo.reads, contains(('approved', 7, 20)));
+    expect(find.text('angefragt von Liam'), findsOneWidget);
+    await _key(tester, LogicalKeyboardKey.select);
+    expect(find.text('/seerr/media/1?mediaType=tv'), findsOneWidget);
+  });
+
+  testWidgets('Vom E-Mail-Ersatznamen ist nur der lokale Teil sichtbar', (tester) async {
+    repo.rows['approved'] = [
+      _request(1, '2026-11-01', user: const SeerrUser(id: 7, email: 'liam@example.org')),
+    ];
+    await _pump(tester);
+    expect(find.text('angefragt von liam'), findsOneWidget);
+    expect(find.textContaining('@'), findsNothing);
+  });
+
+  testWidgets('Titelseite pausiert Polling, Zurück lädt und folgt der Anfrage-ID', (tester) async {
+    repo.rows['pending'] = [_request(1, '2026-11-01', pending: true)];
+    repo.rows['processing'] = [
+      _request(2, '2026-11-02', download: true),
+      _request(3, '2026-11-03', download: true),
+    ];
+    await _pump(tester);
+    await _key(tester, LogicalKeyboardKey.arrowDown);
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    await _key(tester, LogicalKeyboardKey.select);
+    final titel = find.text('/seerr/media/3?mediaType=tv');
+    expect(titel, findsOneWidget);
+    repo.reads.clear();
+    await tester.pump(const Duration(seconds: 31));
+    expect(repo.reads, isEmpty);
+
+    repo.rows['processing'] = [];
+    repo.rows['available'] = [
+      _request(3, '2026-11-03', mediaStatus: SeerrMediaStatus.available),
+    ];
+    GoRouter.of(tester.element(titel)).pop();
+    await tester.pumpAndSettle();
+    expect(repo.reads, unorderedEquals([
+      for (final filter in ['pending', 'approved', 'processing', 'available']) (filter, 7, 0),
+    ]));
+    expect(find.text('Downloads'), findsNothing);
+    expect(find.text('Verfügbar'), findsOneWidget);
+    await _key(tester, LogicalKeyboardKey.select);
+    expect(titel, findsOneWidget);
+  });
+
+  testWidgets('Leere Seite gibt den Fokus an die Leiste', (tester) async {
+    var navbar = 0;
+    final previous = NavigationLayout.focusNavbarNotifier.value;
+    NavigationLayout.focusNavbarNotifier.value = () { navbar++; };
+    addTearDown(() => NavigationLayout.focusNavbarNotifier.value = previous);
     await _pump(tester);
     expect(find.text('Anfragen'), findsOneWidget);
     expect(find.text('Keine offenen Anfragen'), findsOneWidget);
     expect(find.text('Downloads'), findsNothing);
     expect(find.text('Verlauf'), findsNothing);
+    expect(navbar, 1);
   });
 
   testWidgets('Startfokus im Verlauf, Hoch zur Leiste und OK zum Titel', (tester) async {
@@ -226,9 +319,14 @@ void main() {
       repo.signedIn = state != 'abgemeldet';
       repo.enabled = state != 'deaktiviert';
       repo.sessionExpired = state == 'abgelaufen';
+      var navbar = 0;
+      final previous = NavigationLayout.focusNavbarNotifier.value;
+      NavigationLayout.focusNavbarNotifier.value = () { navbar++; };
+      addTearDown(() => NavigationLayout.focusNavbarNotifier.value = previous);
       await _pump(tester);
       expect(find.text('Anfragen sind gerade nicht erreichbar.'), findsOneWidget);
       expect(repo.reads, isEmpty);
+      expect(navbar, 1);
       expect(tester.takeException(), isNull);
     });
   }
@@ -240,9 +338,11 @@ void main() {
     final route = source.substring(start, source.indexOf('GoRoute(', start));
     expect(route, contains('builder: aimflixSeitenBuilder('));
     expect(route, contains('aimflixBuilder: (_) => const AimflixAnfragenSeite()'));
+    expect(route, contains("moonfinVerwenden: (state) => state.uri.queryParameters['tab'] == 'issues'"));
     expect(route, contains('builder: (context, state) => SeerrRequestsScreen('));
     expect(route, contains("state.uri.queryParameters['tab'] == 'issues' ? 1 : 0"));
     final builder = File('lib/aimflix/aimflix_top_toolbar.dart').readAsStringSync();
     expect(builder, contains('if (!aimflixThemeAktiv) return builder(context, state);'));
+    expect(builder, contains('if (moonfinVerwenden?.call(state) == true) return builder(context, state);'));
   });
 }

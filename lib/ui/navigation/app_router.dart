@@ -773,6 +773,7 @@ final appRouter = GoRouter(
     GoRoute(
       path: Destinations.seerrRequests,
       builder: aimflixSeitenBuilder( // aimflix: Seitenrahmen und Weiche zur Laufzeit wählen.
+        moonfinVerwenden: (state) => state.uri.queryParameters['tab'] == 'issues', // aimflix: Meldungen in Moonfins eigenem Seitenrahmen öffnen.
         aimflixBuilder: (_) => const AimflixAnfragenSeite(), // aimflix: Plakatreihen im eigenen Theme anzeigen.
       builder: (context, state) => SeerrRequestsScreen(
         initialTab: state.uri.queryParameters['tab'] == 'issues' ? 1 : 0,

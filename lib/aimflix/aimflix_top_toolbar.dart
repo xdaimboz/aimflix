@@ -5,9 +5,11 @@ part of '../ui/widgets/top_toolbar.dart';
 GoRouterWidgetBuilder aimflixSeitenBuilder({
   required GoRouterWidgetBuilder builder,
   WidgetBuilder? aimflixBuilder,
+  bool Function(GoRouterState)? moonfinVerwenden,
 }) {
   return (context, state) {
     if (!aimflixThemeAktiv) return builder(context, state);
+    if (moonfinVerwenden?.call(state) == true) return builder(context, state);
     final page = aimflixBuilder?.call(context) ?? builder(context, state);
     final prefs = GetIt.instance<UserPreferences>();
     return NavigationLayout(
