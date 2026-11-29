@@ -893,9 +893,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
           ],
         ),
       ),
-      // aimflix: Für unterstützte Medien ersetzt der LG-Kopf die Stilwahl.
+      // aimflix: Der LG-Kopf ersetzt die Vollansicht, Quick Look öffnet die Schublade.
       ItemDetailState.ready
-          when aimflixThemeAktiv && aimflixDetailFuer(_viewModel.item?.type) =>
+          when aimflixThemeAktiv && !widget.quickLook &&
+              aimflixDetailFuer(_viewModel.item?.type) =>
         AimflixDetailContent(
           viewModel: _viewModel,
           prefs: _prefs,

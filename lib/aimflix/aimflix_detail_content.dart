@@ -19,6 +19,7 @@ import '../util/media_source_summary.dart';
 import '../util/overview_text.dart';
 import '../util/playback_time_label.dart';
 import 'aimflix_detail_abschnitte.dart';
+import 'aimflix_theme.dart';
 
 bool aimflixDetailFuer(String? type) => const {
   'Movie', 'Series', 'Season', 'Episode', 'Video', 'MusicVideo',
@@ -90,17 +91,9 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
   // erst beim Tastendruck, welche seiner geladenen Reihen Fokus annimmt.
   final _sectionEntry = FocusNode(skipTraversal: true);
   FocusNode? _lastHeaderFocus;
-  late final Timer _minute;
-
-  @override
-  void initState() {
-    super.initState();
-    _minute = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
-  }
 
   @override
   void dispose() {
-    _minute.cancel();
     _audioFocus.dispose();
     _subtitleFocus.dispose();
     _versionFocus.dispose();
@@ -148,14 +141,22 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
   }
 
   Widget _poster(AggregatedItem item, double width) {
-    final tag = item.primaryImageTag ?? item.primaryImageTagField;
+    var imageId = item.primaryImageItemId ?? item.id;
+    var tag = item.primaryImageTag ?? item.primaryImageTagField;
+    final seriesId = item.seriesId;
+    final seriesTag = item.seriesPrimaryImageTag;
+    if (item.type == 'Episode' && seriesId != null && seriesId.isNotEmpty &&
+        seriesTag != null && seriesTag.isNotEmpty) {
+      imageId = seriesId;
+      tag = seriesTag;
+    }
     final path = item.rawData['PosterPath'] as String?;
     String? url;
     if (widget.viewModel.isSeerrOnly && path != null) {
       url = seerrImageUrl(seerrPosterLargeBase, path);
     } else if (tag != null) {
       url = widget.viewModel.imageApi.getPrimaryImageUrl(
-        item.primaryImageItemId ?? item.id,
+        imageId,
         maxWidth: (width * MediaQuery.devicePixelRatioOf(context)).ceil(),
         tag: tag,
       );
@@ -184,8 +185,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     );
   }
 
-  Widget _metadata(AggregatedItem item, AppLocalizations l10n, double scale) {
-    final runtime = item.runtime;
+  Widget _metadata(AggregatedItem item, Duration? runtime, double scale) {
     final rating = item.officialRating?.trim();
     final score = item.communityRating;
     final parts = <Widget>[
@@ -214,8 +214,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
       final remaining =
           runtime - (position.isNegative ? Duration.zero : position);
       if (remaining > Duration.zero) {
-        final end = formatClockTime(widget.now().add(remaining), use24Hour: true);
-        parts.add(Text(l10n.endsAt(end)));
+        parts.add(_EndetUm(remaining: remaining, now: widget.now));
       }
     }
     if (parts.isEmpty) return const SizedBox.shrink();
@@ -279,7 +278,6 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
                 focusColor: Colors.white,
                 onSelect: () =>
                     _actions.currentState?.openTrackPicker(DetailButton.version),
-                onNavigateLeft: widget.initialFocusNode?.requestFocus,
                 onNavigateDown: downTarget?.requestFocus ?? _enterSections,
                 semanticLabel: '${AppLocalizations.of(context).version} $version',
                 child: Padding(
@@ -325,15 +323,20 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
 
   Widget _details(AggregatedItem item, double scale) {
     final l10n = AppLocalizations.of(context);
-    final showTracks = item.type != 'Series' && item.type != 'Season';
-    final choices = showTracks ? _choices(l10n) : const <DetailButton, String>{};
+    final isSingleVideo = item.type != 'Series' && item.type != 'Season';
+    final choices = isSingleVideo ? _choices(l10n) : const <DetailButton, String>{};
     final audioChoice = choices[DetailButton.audio];
     final subtitles = choices[DetailButton.subtitles];
     final version = choices[DetailButton.version];
-    final streams = showTracks
-        ? mediaStreamsForItem(
-            item, selectedMediaSourceForItem(item, widget.selectedMediaSourceId),
-          )
+    final source = isSingleVideo
+        ? selectedMediaSourceForItem(item, widget.selectedMediaSourceId)
+        : null;
+    final ticks = source?['RunTimeTicks'];
+    final runtime = ticks is num && ticks > 0
+        ? Duration(microseconds: ticks ~/ 10)
+        : item.runtime;
+    final streams = isSingleVideo
+        ? mediaStreamsForItem(item, source)
         : const <Map<String, dynamic>>[];
     final video = streams.where((s) => s['Type'] == 'Video').firstOrNull;
     final audio = streams.where((s) => s['Type'] == 'Audio');
@@ -377,7 +380,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
             fontWeight: FontWeight.bold,
           ),
         ),
-        _metadata(item, l10n, scale),
+        _metadata(item, isSingleVideo ? runtime : null, scale),
         if (currentAudio != null)
           Padding(
             padding: EdgeInsets.only(top: 8 * scale),
@@ -388,7 +391,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
             ]),
           ),
         _actionBar(item, scale: scale, downTarget: playDown, version: version),
-        if (showTracks) ...[
+        if (isSingleVideo) ...[
           _trackRow(
             label: l10n.video,
             value: video == null
@@ -426,7 +429,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
   @override
   Widget build(BuildContext context) {
     final item = widget.viewModel.item;
-    if (item == null) return const SizedBox.shrink();
+    if (!aimflixThemeAktiv || item == null) return const SizedBox.shrink();
     return ColoredBox(
       color: const Color(0xFF141414),
       child: LayoutBuilder(builder: (context, room) {
@@ -465,5 +468,51 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
         );
       }),
     );
+  }
+}
+
+class _EndetUm extends StatefulWidget {
+  final Duration remaining;
+  final DateTime Function() now;
+
+  const _EndetUm({required this.remaining, required this.now});
+
+  @override
+  State<_EndetUm> createState() => _EndetUmState();
+}
+
+class _EndetUmState extends State<_EndetUm> {
+  late Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = widget.now();
+    const minute = Duration(minutes: 1);
+    final elapsed = Duration(
+      seconds: now.second,
+      milliseconds: now.millisecond,
+      microseconds: now.microsecond,
+    );
+    _timer = Timer(minute - elapsed, () {
+      _tick();
+      _timer = Timer.periodic(minute, (_) => _tick());
+    });
+  }
+
+  void _tick() {
+    if (ModalRoute.of(context)?.isCurrent != false) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final end = formatClockTime(widget.now().add(widget.remaining), use24Hour: true);
+    return Text(AppLocalizations.of(context).endsAt(end));
   }
 }

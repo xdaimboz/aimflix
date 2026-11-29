@@ -181,8 +181,10 @@ class AimflixDetailAbschnitteState extends State<AimflixDetailAbschnitte> {
 
   @override
   Widget build(BuildContext context) {
+    _loadSeries();
     final item = _vm.item;
     if (item == null) return const SizedBox.shrink();
+    final visibility = DetailSectionVisibility.of(widget.prefs);
     final actors = _vm.actors;
     final directors = _vm.directors;
     final writers = _vm.writers;
@@ -227,14 +229,12 @@ class AimflixDetailAbschnitteState extends State<AimflixDetailAbschnitte> {
             onNavigateUp: _beforePeople,
             onNavigateDown: _focusSimilar,
           )),
-        if (_vm.similar.isNotEmpty)
+        if (_vm.similar.isNotEmpty && visibility.shows(DetailSection.moreLikeThis))
           _section(child: NouveauDiscoverySection(
             key: _similar,
             viewModel: _vm,
             prefs: widget.prefs,
-            visibility: const DetailSectionVisibility({
-              'seerrSimilar', 'seerrRecommendations',
-            }),
+            visibility: visibility,
             onNavigateUp: () => _focusPeople() || _beforePeople(),
             onRevealRequested: (key) {
               final context = key.currentContext;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:moonfin/aimflix/aimflix_detail_abschnitte.dart';
 import 'package:moonfin/aimflix/aimflix_detail_content.dart';
 import 'package:moonfin/aimflix/aimflix_theme.dart';
 import 'package:moonfin/auth/repositories/session_repository.dart';
@@ -27,6 +29,7 @@ import 'package:moonfin/ui/screens/detail/nouveau/episodes/nouveau_episodes_sect
 import 'package:moonfin/ui/screens/detail/nouveau/episodes/nouveau_season_selector.dart';
 import 'package:moonfin/ui/screens/detail/nouveau/people/nouveau_people_section.dart';
 import 'package:moonfin/ui/theme/app_theme.dart';
+import 'package:moonfin/ui/widgets/offline_aware_image.dart';
 import 'package:moonfin/util/platform_detection.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 import 'package:playback_core/playback_core.dart';
@@ -54,13 +57,14 @@ class _Queue extends Mock implements QueueService {}
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('der aimflix-Zweig steht in _buildBody vor den Moonfin-Stilen', () {
+  test('der aimflix-Zweig vor den Moonfin-Stilen lässt Quick Look durch', () {
     final source = File('lib/ui/screens/detail/item_detail_screen.dart')
         .readAsStringSync();
     final body = source.substring(source.indexOf('Widget _buildBody('));
     final beforeStyles = body.substring(0, body.indexOf('switch (_style)'));
     expect(beforeStyles, matches(RegExp(
       r'ItemDetailState\.ready\s+when\s+aimflixThemeAktiv\s*&&\s*'
+      r'!widget\.quickLook\s*&&\s*'
       r'aimflixDetailFuer\(_viewModel\.item\?\.type\)\s*=>\s*AimflixDetailContent\(',
     )));
   });
@@ -130,6 +134,7 @@ void main() {
       WidgetTester tester,
       Map<String, dynamic> fields, {
       String? selectedSource,
+      DateTime Function()? now,
     }) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1280, 720);
@@ -171,7 +176,7 @@ void main() {
                 onSelectedMediaSourceChanged: (_) {},
                 actionsExpanded: false,
                 onActionsExpandedChanged: (_) {},
-                now: () => DateTime(2026, 11, 29, 19, 12),
+                now: now ?? (() => DateTime(2026, 11, 29, 19, 12)),
               ),
             ),
           ),
@@ -201,7 +206,25 @@ void main() {
       {'Type': 'Subtitle', 'Index': 2, 'Language': 'deu'},
     ];
 
+    List<String?> metadata(WidgetTester tester) => tester.widgetList<Text>(
+      find.descendant(
+        of: find.ancestor(of: find.text('2026'), matching: find.byType(Wrap)).first,
+        matching: find.byType(Text),
+      ),
+    ).map((text) => text.data).toList();
+
     for (final type in ['Series', 'Season']) {
+      testWidgets('$type zeigt weder Folgenlaufzeit noch Endzeit', (tester) async {
+        await show(tester, {
+          ...film,
+          'Type': type,
+          'MediaSources': [
+            {'Id': 'hd', 'RunTimeTicks': 45 * 600000000},
+          ],
+        });
+        expect(metadata(tester), ['2026']);
+      });
+
       testWidgets('$type überspringt die Spuren und fokussiert direkt die Folgen', (tester) async {
         final result = {'Items': [episode(1)]};
         when(() => items.getEpisodes('film', fields: any(named: 'fields')))
@@ -289,6 +312,28 @@ void main() {
       expect(find.textContaining('Auftakt 2'), findsWidgets);
     });
 
+    testWidgets('nach einem Ladefehler versucht der nächste Aufbau die Serienfolgen erneut', (tester) async {
+      final first = Completer<Map<String, dynamic>>();
+      var requests = 0;
+      when(() => items.getEpisodes('film', fields: any(named: 'fields')))
+          .thenAnswer((_) async {
+        requests++;
+        if (requests == 1) return first.future;
+        return {'Items': [episode(1)]};
+      });
+      await show(tester, {'Type': 'Series'});
+      final sections = tester.element(find.byType(AimflixDetailAbschnitte));
+      sections.markNeedsBuild();
+      await tester.pump();
+      expect(requests, 1);
+      first.completeError(StateError('Folgen nicht verfügbar'));
+      await tester.pump();
+      sections.markNeedsBuild();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Auftakt 1'), findsWidgets);
+      expect(requests, 2);
+    });
+
     testWidgets('von der letzten Spur gelangt der Fokus zur Regie und zurück', (tester) async {
       await show(tester, {
         'People': [{'Id': 'director', 'Name': 'Ada', 'Type': 'Director'}],
@@ -358,12 +403,18 @@ void main() {
       expect(play.hasPrimaryFocus, isTrue);
     });
 
-    List<String?> metadata(WidgetTester tester) => tester.widgetList<Text>(
-      find.descendant(
-        of: find.ancestor(of: find.text('2026'), matching: find.byType(Wrap)).first,
-        matching: find.byType(Text),
-      ),
-    ).map((text) => text.data).toList();
+    testWidgets('die TV-Einstellung blendet Ähnliches auch bei vorhandenen Treffern aus', (tester) async {
+      await prefs.set(UserPreferences.recommendationSystemSource, RecommendationSystemSource.server);
+      await prefs.set(UserPreferences.hiddenDetailSectionsTv, 'moreLikeThis');
+      when(() => items.getSimilarItems('film', limit: any(named: 'limit'), bypass: 'moonfin'))
+          .thenAnswer((_) async => {
+            'Items': [{'Id': 'film2', 'Name': 'Die Rückkehr', 'Type': 'Movie'}],
+          });
+      await show(tester, {});
+      final vm = tester.widget<AimflixDetailContent>(find.byType(AimflixDetailContent)).viewModel;
+      expect(vm.similar.single.id, 'film2');
+      expect(find.byType(NouveauDiscoverySection), findsNothing);
+    });
 
     testWidgets('Angaben und Endzeit verwenden die Restlaufzeit', (tester) async {
       await show(tester, {...film, 'OfficialRating': 'FSK-18', 'CommunityRating': 6.7});
@@ -377,6 +428,68 @@ void main() {
       await show(tester, film);
       expect(metadata(tester), ['2026', '·', '2h 5m', '·', 'Endet um 20:57']);
     });
+
+    testWidgets('Laufzeit und Endzeit folgen der ausgewählten Filmfassung', (tester) async {
+      await show(tester, {
+        ...film,
+        'MediaSources': [
+          {'Id': 'hd', 'RunTimeTicks': 100 * 600000000},
+          {'Id': 'uhd', 'RunTimeTicks': 140 * 600000000},
+        ],
+      }, selectedSource: 'uhd');
+      expect(metadata(tester), ['2026', '·', '2h 20m', '·', 'Endet um 21:12']);
+    });
+
+    testWidgets('nur die Endzeit tickt zur vollen Minute und nur auf der aktuellen Route', (tester) async {
+      final clock = tester.binding.clock;
+      final start = clock.now();
+      final at = DateTime(2026, 11, 29, 19, 12, 59, 250);
+      await show(tester, film, now: () => at.add(clock.now().difference(start)));
+      final sections = find.byType(AimflixDetailAbschnitte);
+      final beforeTick = tester.widget(sections);
+      // show hat seit dem ersten Frame bereits 500 ms vorgespult.
+      await tester.pump(const Duration(milliseconds: 249));
+      expect(find.text('Endet um 20:57'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(find.text('Endet um 20:58'), findsOneWidget);
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('Endet um 20:59'), findsOneWidget);
+      expect(tester.widget(sections), same(beforeTick));
+
+      final navigator = Navigator.of(tester.element(sections));
+      unawaited(navigator.push<void>(MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(),
+      )));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('Endet um 20:59', skipOffstage: false), findsOneWidget);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Endet um 21:00'), findsOneWidget);
+    });
+
+    for (final hasSeriesPoster in [true, false]) {
+      final posterId = hasSeriesPoster ? 'serie' : 'film';
+      final tag = hasSeriesPoster ? 'plakat' : 'standbild';
+      testWidgets('Folgenplakat verwendet Bild $tag von $posterId', (tester) async {
+        final images = client.imageApi;
+        when(() => images.getPrimaryImageUrl(
+          any(), maxWidth: any(named: 'maxWidth'), tag: any(named: 'tag'),
+        )).thenAnswer((call) =>
+            '/poster/${call.positionalArguments.first}/${call.namedArguments[#tag]}');
+        await show(tester, {
+          'Type': 'Episode',
+          'SeriesId': 'serie',
+          if (hasSeriesPoster) 'SeriesPrimaryImageTag': 'plakat',
+          'ImageTags': {'Primary': 'standbild'},
+        });
+        final poster = find.descendant(
+          of: find.byWidgetPredicate((w) => w is AspectRatio && w.aspectRatio == 2 / 3),
+          matching: find.byType(OfflineAwareImage),
+        );
+        expect(tester.widget<OfflineAwareImage>(poster).imageUrl, '/poster/$posterId/$tag');
+      });
+    }
 
     testWidgets('Serienname und Folgennummer stehen über dem Folgentitel', (tester) async {
       await show(tester, {
@@ -464,6 +577,26 @@ void main() {
       final overview = tester.widget<Text>(find.text('Eine Reise beginnt.'));
       expect(overview.maxLines, 6);
       expect(overview.overflow, TextOverflow.ellipsis);
+    });
+
+    testWidgets('links von Version erhält der benachbarte Aktionsknopf den Fokus', (tester) async {
+      await show(tester, {
+        'MediaSources': [
+          {'Id': 'hd', 'Name': 'HD'},
+          {'Id': 'uhd', 'Name': 'UHD'},
+        ],
+      });
+      final version = Focus.of(tester.element(find.text('Version')));
+      version.requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(play.hasPrimaryFocus, isFalse);
+      expect(FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<DetailActionButtons>(), isNotNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(version.hasPrimaryFocus, isTrue);
     });
 
     testWidgets('ohne Overview endet die Textspalte an den Spuren', (tester) async {
