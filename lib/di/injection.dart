@@ -6,6 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart' as pkg;
 import 'package:server_core/server_core.dart';
 import 'package:uuid/uuid.dart';
 
+import '../aimflix/aimflix_config.dart'; // aimflix: Client-Name am Server
+
 import '../auth/store/authentication_store.dart';
 import '../auth/store/client_certificate_store.dart';
 import '../data/database/database_connection.dart';
@@ -49,6 +51,7 @@ bool _legacyStereoAacFallbackDefaultForPlatform() {
 String _clientName() {
   if (PlatformDetection.isAppleTV) return 'Moonfin for tvOS';
   if (PlatformDetection.isAndroid && PlatformDetection.isTV) {
+    if (kAimflix) return kAimflixClientName; // aimflix: TV-Client am Server ausweisen.
     return 'Moonfin for Android TV';
   }
   if (PlatformDetection.isWeb) {

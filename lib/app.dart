@@ -16,6 +16,7 @@ import 'package:playback_core/playback_core.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'aimflix/aimflix_config.dart'; // aimflix
+import 'aimflix/aimflix_update_dialog.dart'; // aimflix: Update-Angebot auf der Startseite
 import 'auth/repositories/session_repository.dart';
 import 'data/models/achievement_models.dart';
 import 'data/models/aggregated_item.dart';
@@ -287,6 +288,7 @@ class _MoonfinAppState extends State<MoonfinApp> {
                   initialEntries: [
                     OverlayEntry(
                       builder: (context) {
+                        AppThemeScope.of(context); // aimflix: Banner bei einem Themewechsel neu wählen.
                         final Widget shell = Column(
                           children: [
                             Expanded(
@@ -295,6 +297,16 @@ class _MoonfinAppState extends State<MoonfinApp> {
                                   _ConnectivityListener(
                                     child: child ?? const SizedBox.shrink(),
                                   ),
+                                  // aimflix: Auf der Startseite den APK-Dialog anstelle von Moonfins Banner zeigen.
+                                  if (aimflixThemeAktiv)
+                                    const Align(
+                                      alignment: Alignment.topCenter,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [OfflineBanner(), AimflixUpdateWaechter()],
+                                      ),
+                                    )
+                                  else
                                   const Align(
                                     alignment: Alignment.topCenter,
                                     child: Column(

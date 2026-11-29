@@ -370,6 +370,7 @@ class MainActivity : AudioServiceActivity(), GamepadsCompatibleActivity {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AimflixUpdater.register(flutterEngine, this) // aimflix: Update-Installation
         engineHandedToActivity = flutterEngine
 
         val bridge = LibretroBridge(

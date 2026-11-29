@@ -4,8 +4,16 @@
 // Einhaengepunkte in Moonfin-Dateien sind mit `// aimflix:` markiert.
 import 'package:flutter/widgets.dart';
 
+export 'aimflix_theme.dart' show aimflixThemeAktiv;
+export 'aimflix_update_dialog.dart' show pruefeAimflixUpdateManuell;
+
 /// Diese Fassung ist die aimflix-App.
 const bool kAimflix = true;
+
+const String kAimflixRepo = 'xdaimboz/aimflix';
+const String kAimflixClientName = 'aimflix for Android TV';
+
+String aimflixRepoUrl([String pfad = '']) => 'https://github.com/$kAimflixRepo$pfad';
 
 /// Server, mit dem die App ab Werk verbindet.
 const String kAimflixServerDefault = 'https://jellyfin.xdaimboz.de';

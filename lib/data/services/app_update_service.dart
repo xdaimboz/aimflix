@@ -1,8 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting; // aimflix: Release-Prüfung ohne Vertriebskanal testen.
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../aimflix/aimflix_config.dart'; // aimflix: konfiguriertes Release-Repository
+import '../../aimflix/aimflix_update.dart'; // aimflix: Downloadquelle und APK prüfen
 
 import '../../preference/user_preferences.dart';
 import '../../util/app_distribution.dart';
@@ -139,6 +143,12 @@ class AppUpdateService {
 
     await _store.setInt(_lastCheckMsKey, now.millisecondsSinceEpoch);
 
+    // aimflix: Release-Auswertung auch auf Testrechnern ohne Updatekanal prüfen.
+    return checkLatestRelease(suppressIfAlreadyNotified: suppressIfAlreadyNotified);
+  }
+
+  @visibleForTesting
+  Future<DesktopUpdateCheckResult> checkLatestRelease({required bool suppressIfAlreadyNotified}) async {
     final release = await _fetchLatestRelease();
     if (release == null) {
       return const DesktopUpdateCheckResult(
@@ -206,7 +216,13 @@ class AppUpdateService {
       ..connectionTimeout = const Duration(seconds: 10);
 
     try {
+      // aimflix: Test-Basis und eigenes Repository am selben HTTP-Client abfragen.
+      Future<HttpClientRequest> releaseAnfordern() async {
+        if (kAimflix) return client.getUrl(aimflixLatestReleaseUri());
       final request = await client.getUrl(Uri.https(_latestReleaseHost, _latestReleasePath));
+        return request;
+      }
+      final request = await releaseAnfordern();
       request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
 
       final response = await request.close().timeout(const Duration(seconds: 10));
@@ -226,6 +242,8 @@ class AppUpdateService {
         return null;
       }
 
+      // aimflix: Fehlende Release-Notizen zeigen auf das eigene Repository.
+      if (kAimflix) decoded['html_url'] ??= aimflixRepoUrl('/releases/latest');
       final htmlUrl = decoded['html_url']?.toString() ??
           'https://github.com/Moonfin-Client/Moonfin-Core/releases/latest';
 
@@ -241,10 +259,14 @@ class AppUpdateService {
           if (name == null || name.isEmpty || downloadUrl == null || downloadUrl.isEmpty) {
             continue;
           }
+          // aimflix: Genau den benannten Anhang von freigegebenen Hosts übernehmen.
+          if (kAimflix && !aimflixUpdateAssetErlaubt(name, downloadUrl)) continue;
           assets.add(_ReleaseAsset(name: name, downloadUrl: downloadUrl));
         }
       }
 
+      // aimflix: Ohne passende APK weder ein Angebot noch ein alreadyNotified setzen.
+      if (kAimflix && assets.isEmpty) return null;
       return _LatestRelease(version: tagName, assets: assets, releaseNotesUrl: htmlUrl);
     } catch (_) {
       return null;
@@ -256,6 +278,7 @@ class AppUpdateService {
   /// Asset to download for this build's channel, or null when there is no
   /// single asset to pick (Linux) or none matched.
   _ReleaseAsset? _selectAsset(List<_ReleaseAsset> assets) {
+    if (kAimflix && assets.isNotEmpty) return assets.first; // aimflix: bereits geprüfte APK
     if (assets.isEmpty) return null;
 
     switch (AppDistribution.channel) {

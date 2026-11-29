@@ -1,5 +1,9 @@
 part of '../settings_side_panel.dart';
 
+// aimflix: Beide Themes mit der echten Über-Seite testen.
+@visibleForTesting
+Widget aboutSettingsScreenForTesting() => const _AboutCategoryScreen();
+
 class _AboutCategoryScreen extends StatelessWidget {
   const _AboutCategoryScreen();
 
@@ -7,6 +11,14 @@ class _AboutCategoryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final appVersion = AppBeta.label(GetIt.instance<DeviceInfo>().appVersion);
     final l10n = AppLocalizations.of(context);
+    // aimflix: Repository und Herkunft mit derselben TV- und QR-Bedienung öffnen.
+    Widget aimflixLink(IconData icon, String titel, String untertitel, String url) =>
+        _TvSettingsListTile(
+          leading: Icon(icon),
+          title: Text(titel),
+          subtitle: Text(untertitel),
+          onTap: () => showQrOrLaunch(context, url: url, title: titel),
+        );
     return Scaffold(
       appBar: buildSettingsAppBar(context, Text(l10n.aboutTitle)),
       body: ListView(
@@ -37,6 +49,12 @@ class _AboutCategoryScreen extends StatelessWidget {
               ),
               if (AppDistribution.supportsInAppUpdates)
                 const _CheckForUpdatesTile(),
+              // aimflix: Quellcode und Issue-Tracker gehören zum Fork.
+              if (aimflixThemeAktiv) ...[
+                aimflixLink(Icons.code, l10n.sourceCode, aimflixRepoUrl(), aimflixRepoUrl()),
+                aimflixLink(Icons.bug_report, l10n.settingsReportAnIssue,
+                    l10n.settingsReportAnIssueSubtitle, aimflixRepoUrl('/issues')),
+              ] else ...[
               _TvSettingsListTile(
                 leading: const Icon(Icons.code),
                 title: Text(l10n.sourceCode),
@@ -57,6 +75,7 @@ class _AboutCategoryScreen extends StatelessWidget {
                   title: l10n.settingsReportAnIssue,
                 ),
               ),
+              ], // aimflix: Ende der ursprünglichen Repository-Einträge.
               _TvSettingsListTile(
                 leading: const Icon(Icons.troubleshoot),
                 title: const Text('Diagnostics & Logging'),
@@ -89,6 +108,11 @@ class _AboutCategoryScreen extends StatelessWidget {
                     context.navigateTopLevel(Destinations.setup);
                   },
                 ),
+              // aimflix: Herkunft ausweisen und Moonfins Discord ausblenden.
+              if (aimflixThemeAktiv)
+                aimflixLink(Icons.info_outline, 'Basiert auf Moonfin', 'Moonfin-Client/Moonfin-Core',
+                    'https://github.com/Moonfin-Client/Moonfin-Core')
+              else
               _TvSettingsListTile(
                 leading: const Icon(Icons.forum),
                 title: Text(l10n.settingsJoinDiscord),
@@ -117,10 +141,12 @@ class _AboutCategoryScreen extends StatelessWidget {
                 onTap: () => showQrOrLaunch(
                   context,
                   url:
+                      aimflixThemeAktiv ? aimflixRepoUrl('/blob/main/LICENSE') : // aimflix: Lizenz des Forks
                       'https://github.com/Moonfin-Client/Moonfin-Core/blob/main/LICENSE',
                   title: l10n.settingsLicenses,
                 ),
               ),
+              if (!aimflixThemeAktiv) // aimflix: Moonfins Datenschutzhinweis ausblenden.
               _TvSettingsListTile(
                 leading: const Icon(Icons.privacy_tip),
                 title: Text(l10n.settingsPrivacyPolicy),
@@ -151,7 +177,11 @@ class _CheckForUpdatesTileState extends State<_CheckForUpdatesTile> {
 
   Future<void> _check() async {
     setState(() => _checking = true);
+    if (aimflixThemeAktiv) { // aimflix: Auch manuell gefundene APKs in der App installieren.
+      await pruefeAimflixUpdateManuell(context);
+    } else {
     await checkAndShowUpdateResult(context);
+    } // aimflix: Ende der manuellen Update-Auswahl.
     if (!mounted) return;
     setState(() => _checking = false);
   }
