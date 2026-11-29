@@ -7,9 +7,33 @@ License v3.0, siehe [LICENSE](LICENSE). Der vollständige Quellcode dieser
 Fassung ist dieses Repository.
 
 Unterschiede zu Moonfin: eigener Name und eigenes Erscheinungsbild, fester
-Server, deutsche Oberfläche, kein Firebase und kein Push. Die aimflix-eigenen
-Teile liegen in `lib/aimflix/` und `test/aimflix/`. Einhängepunkte im
-Moonfin-Code sind mit `// aimflix:` markiert.
+Server, deutsche Oberfläche, Updates direkt in der App, kein Firebase und kein
+Push. Die aimflix-eigenen Teile liegen in `lib/aimflix/` und `test/aimflix/`.
+Einhängepunkte im Moonfin-Code sind mit `// aimflix:` markiert.
+
+## Installation (Android TV, Google TV, Fire TV)
+
+1. Im Play Store bzw. Amazon Appstore die App **Downloader** installieren.
+2. In Downloader diese Adresse eingeben:
+   `https://github.com/xdaimboz/aimflix/releases/latest/download/aimflix.apk`
+3. Die Installation erlauben (einmalig „Unbekannte Apps installieren“ für
+   Downloader) und aimflix installieren.
+4. aimflix öffnen und per Quick Connect oder Passwort anmelden. Die App ist
+   für einen bestimmten Server gebaut; ein Konto dort ist nötig.
+
+## Updates
+
+aimflix prüft beim Start (höchstens einmal am Tag), ob es ein neueres
+[Release](https://github.com/xdaimboz/aimflix/releases) gibt, und bietet es an.
+„Jetzt aktualisieren“ lädt die neue Fassung, Android fragt einmal nach.
+Anmeldung und Einstellungen bleiben erhalten. Beim ersten Update muss aimflix
+einmal „Unbekannte Apps installieren“ erlaubt werden.
+
+## Lizenz und Herkunft
+
+Geändert von xdaimboz; Änderungen ab dem 27. November 2026 auf Grundlage von
+Moonfin 3.1.1 (Commit-Verlauf in diesem Repository). Lizenz: GNU GPL v3.0,
+siehe [LICENSE](LICENSE).
 
 aimflix ist kein offizielles Moonfin-Produkt. Dank an das Moonfin-Team für
 die Vorlage.
