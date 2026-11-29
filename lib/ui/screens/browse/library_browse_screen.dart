@@ -30,6 +30,7 @@ import '../../../util/focus/grid_focus_node_mixin.dart';
 import '../../../util/focus/grid_section_target.dart';
 import '../../../util/platform_detection.dart';
 import '../../../aimflix/aimflix_theme.dart'; // aimflix: Hoch fuehrt in die Leiste
+import '../../../aimflix/aimflix_sammlung_bild.dart'; // aimflix: Filmbild für BoxSets.
 import '../../widgets/navigation_layout.dart'; // aimflix
 import '../../navigation/destinations.dart';
 import '../../navigation/route_lifecycle_observer.dart';
@@ -187,6 +188,7 @@ class _LibraryBrowseScreenState extends State<LibraryBrowseScreen>
   bool? _hasSubtitlesCache;
   final _prefs = GetIt.instance<UserPreferences>();
   final _backgroundService = GetIt.instance<BackgroundService>();
+  late final _aimflixSammlungBild = AimflixSammlungBild(); // aimflix: Ein Bildabruf je Sammlung.
   StreamSubscription<String?>? _backgroundSub;
   String? _backdropUrl;
   final Set<String> _localProgressItemIds = const {};
@@ -305,6 +307,11 @@ class _LibraryBrowseScreenState extends State<LibraryBrowseScreen>
 
   void _onChanged() {
     _hasSubtitlesCache = null;
+    // aimflix: Auch vor dem ersten Tastendruck das Bild der ersten Sammlung zeigen.
+    if (aimflixThemeAktiv && _vm.focusedItem == null &&
+        _vm.currentCategoryItems.firstOrNull?.type == 'BoxSet') {
+      _onItemFocused(_vm.currentCategoryItems.first);
+    }
     if (widget.previewStyle != null &&
         _vm.focusedItem == null &&
         _vm.currentCategoryItems.isNotEmpty) {
@@ -550,6 +557,16 @@ class _LibraryBrowseScreenState extends State<LibraryBrowseScreen>
     _backdropDebounce?.cancel();
     _backdropDebounce = Timer(const Duration(milliseconds: 250), () {
       if (!mounted) return;
+      // aimflix: Den Fokus sofort prüfen, auch während der Entprellzeit des nächsten Titels.
+      if (aimflixThemeAktiv && item.type == 'BoxSet') {
+        unawaited(_aimflixSammlungBild.zeige(item,
+          hintergrund: _backgroundService,
+          aktuell: () => mounted && aimflixThemeAktiv && _vm.focusedItem == item &&
+              (ModalRoute.of(context)?.isCurrent ?? true),
+          vorschau: widget.previewStyle == null ? null : (url) => setState(() => _backdropUrl = url),
+        ));
+        return;
+      }
       _backgroundService.setBackground(item, context: BlurContext.browsing);
     });
   }

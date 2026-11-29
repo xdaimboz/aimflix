@@ -1,5 +1,55 @@
 part of '../ui/widgets/top_toolbar.dart';
 
+Widget aimflixHomeScroll({required Widget child}) =>
+    aimflixThemeAktiv ? ScrollNotificationObserver(child: child) : child;
+
+class _AimflixHomeLeistenGrund extends StatefulWidget {
+  const _AimflixHomeLeistenGrund({required this.child});
+  final Widget child;
+
+  @override
+  State<_AimflixHomeLeistenGrund> createState() => _AimflixHomeLeistenGrundState();
+}
+
+class _AimflixHomeLeistenGrundState extends State<_AimflixHomeLeistenGrund> {
+  ScrollNotificationObserverState? _beobachter;
+  bool _gescrollt = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final beobachter = ScrollNotificationObserver.maybeOf(context);
+    if (beobachter == _beobachter) return;
+    _beobachter?.removeListener(_beiScroll);
+    _beobachter = beobachter;
+    _beobachter?.addListener(_beiScroll);
+  }
+
+  void _beiScroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return;
+    final gescrollt = n.metrics.pixels > n.metrics.minScrollExtent;
+    if (_gescrollt != gescrollt) setState(() => _gescrollt = gescrollt);
+  }
+
+  @override
+  void dispose() {
+    _beobachter?.removeListener(_beiScroll);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween<double>(end: _gescrollt ? 1 : 0),
+    duration: const Duration(milliseconds: 200),
+    child: widget.child,
+    builder: (_, alpha, child) => ColoredBox(
+      key: const ValueKey('aimflix-home-leistenfarbe'),
+      color: const Color(0xFF141414).withValues(alpha: alpha),
+      child: child,
+    ),
+  );
+}
+
 /// Bei oben fixierter Navigation reserviert NavigationLayout selbst nur die
 /// Musikzeile. Eigenständige Seiten brauchen zusätzlich Platz für die Leiste.
 GoRouterWidgetBuilder aimflixSeitenBuilder({

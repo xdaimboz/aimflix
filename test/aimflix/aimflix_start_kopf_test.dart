@@ -122,6 +122,24 @@ void main() {
     expect(_fokussiert(tester, find.text('Abspielen')), isTrue);
   });
 
+  testWidgets('Abspielen hat zwei konzentrische Ringe ohne Layoutsprung', (tester) async {
+    await _zeigen(tester);
+    final knopf = find.byWidgetPredicate((w) =>
+        w is Semantics && w.properties.label == 'Abspielen');
+    final vorher = tester.getRect(knopf);
+    final boxen = tester.widgetList<DecoratedBox>(
+      find.descendant(of: knopf, matching: find.byType(DecoratedBox)),
+    ).map((box) => box.decoration).whereType<BoxDecoration>();
+    for (final (farbe, radius) in [
+      (Colors.white, 8.0), (const Color(0xFF141414), 11.0), (Colors.white, 14.0),
+    ]) {
+      expect(boxen.any((d) => (d.color ?? (d.border as Border?)?.top.color) == farbe &&
+          d.borderRadius == BorderRadius.circular(radius)), isTrue);
+    }
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    expect(tester.getRect(knopf), vorher);
+  });
+
   testWidgets('Titel und aktiver Punkt wechseln an beiden Fokusgrenzen ringsum', (tester) async {
     await _zeigen(tester);
     expect(_punktAktiv(tester, 1), isTrue);
@@ -313,5 +331,11 @@ void main() {
     expect(find.text('Erster Film'), findsOneWidget);
     await _taste(tester, LogicalKeyboardKey.arrowLeft);
     expect(find.text('Dritter Film'), findsOneWidget);
+  });
+
+  testWidgets('ohne Kopfinhalt bleibt der Platz für die feste Leiste frei', (tester) async {
+    await _zeigen(tester, banner: null, kacheln: []);
+    final kopf = find.byType(AimflixStartKopf);
+    expect(tester.getSize(kopf).height, TopToolbar.baseHeightFor(tester.element(kopf)));
   });
 }

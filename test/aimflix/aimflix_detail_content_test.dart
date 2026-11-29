@@ -62,6 +62,11 @@ void main() {
         .readAsStringSync();
     final body = source.substring(source.indexOf('Widget _buildBody('));
     final beforeStyles = body.substring(0, body.indexOf('switch (_style)'));
+    expect(source, contains('pinTopToolbar: aimflixThemeAktiv,'));
+    expect(beforeStyles, matches(RegExp(
+      r'when aimflixThemeAktiv && !widget\.quickLook &&\s*'
+      r"_viewModel\.item\?\.type == 'BoxSet' =>\s*AimflixSammlungSeite\(",
+    )));
     expect(beforeStyles, matches(RegExp(
       r'ItemDetailState\.ready\s+when\s+aimflixThemeAktiv\s*&&\s*'
       r'!widget\.quickLook\s*&&\s*'

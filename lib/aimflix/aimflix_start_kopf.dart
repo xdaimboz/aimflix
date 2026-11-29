@@ -220,7 +220,9 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
   Widget build(BuildContext context) {
     if (!aimflixThemeAktiv) return const SizedBox.shrink();
     final mitBanner = _titel.isNotEmpty;
-    if (!mitBanner && widget.kacheln.isEmpty) return const SizedBox.shrink();
+    if (!mitBanner && widget.kacheln.isEmpty) {
+      return SizedBox(height: TopToolbar.baseHeightFor(context));
+    }
     final bildschirm = MediaQuery.sizeOf(context);
     final hoehe = bildschirm.height * .7;
     return LayoutBuilder(builder: (context, constraints) {
@@ -405,6 +407,7 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
         autofocus: abspielen,
         label: label,
         aktiv: rund ? aktiv : null,
+        ringPlatz: abspielen ? 6 : 0,
         radius: radius,
         richtung: (key) => _bannerTaste(a, key),
         druck: () {
@@ -414,15 +417,12 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
             context.push(Destinations.item(t.id, autoPlay: abspielen));
           }
         },
-        child: Padding(
-          padding: EdgeInsets.all(abspielen ? 6 : 0),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: abspielen ? Colors.white : _knopffarbe,
-              borderRadius: radius,
-            ),
-            child: inhalt,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: abspielen ? Colors.white : _knopffarbe,
+            borderRadius: radius,
           ),
+          child: inhalt,
         ),
       ),
     );
@@ -514,6 +514,7 @@ class _KopfKnopf extends StatelessWidget {
   final bool autofocus;
   final String label;
   final bool? aktiv;
+  final double? ringPlatz;
   final BorderRadius radius;
   final KeyEventResult Function(LogicalKeyboardKey) richtung;
   final VoidCallback druck;
@@ -524,6 +525,7 @@ class _KopfKnopf extends StatelessWidget {
     required this.autofocus,
     required this.label,
     this.aktiv,
+    this.ringPlatz,
     required this.radius,
     required this.richtung,
     required this.druck,
@@ -547,7 +549,16 @@ class _KopfKnopf extends StatelessWidget {
           label: label, button: true, toggled: aktiv, onTap: druck, excludeSemantics: true,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque, onTap: druck,
-            child: DecoratedBox(
+            child: ringPlatz != null ? Padding(
+              padding: EdgeInsets.all(ringPlatz!),
+              child: Stack(clipBehavior: Clip.none, children: [
+                child,
+                if (fokusAktiv) ...[
+                  _ring(3, const Color(0xFF141414)),
+                  _ring(6, Colors.white),
+                ],
+              ]),
+            ) : DecoratedBox(
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(borderRadius: radius,
                   border: fokusAktiv ? Border.all(color: Colors.white, width: 3) : null),
@@ -558,4 +569,12 @@ class _KopfKnopf extends StatelessWidget {
       }),
     );
   }
+
+  Widget _ring(double abstand, Color farbe) => Positioned(
+    left: -abstand, top: -abstand, right: -abstand, bottom: -abstand,
+    child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
+      borderRadius: radius + BorderRadius.circular(abstand),
+      border: Border.all(color: farbe, width: 3),
+    ))),
+  );
 }

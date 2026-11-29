@@ -25,6 +25,19 @@ class _MediaBar extends Fake implements MediaBarViewModel {}
 class _Server extends Fake implements MultiServerRepository {}
 
 void main() {
+  test('Home lässt Moonfins Hintergrundschichten und Vollbildabruf bei aimflix aus', () {
+    final home = File('lib/ui/screens/home/home_screen.dart').readAsStringSync();
+    expect(home, matches(RegExp(
+      r'if \(!aimflixThemeAktiv\) \.\.\.\[\s*if \(backdropStyle[^\]]*'
+      r'HomeBackdrop\([^\]]*const HomeGradientScrim\(\),\s*\]',
+    )));
+    expect(home, contains('pinTopToolbar: aimflixThemeAktiv,'));
+    expect(home, contains('child: aimflixHomeScroll('));
+    expect(home, matches(RegExp(
+      r'if \(aimflixThemeAktiv\) return;\s*_backgroundService\.setBackground\(',
+    )));
+  });
+
   test('Sammlungen folgen den Home-Reihen, Watch Party bleibt vorn', () {
     ThemeRegistry.registerStoreTheme(aimflixThemeSpec);
     ThemeRegistry.setActiveById('aimflix');

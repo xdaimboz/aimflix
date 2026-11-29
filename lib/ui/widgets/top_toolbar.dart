@@ -662,7 +662,9 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
               colors: [Color(0xB3000000), Color(0x00000000)],
             ),
           ),
+          child: _AimflixHomeLeistenGrund( // aimflix: Beim Scrollen den Verlauf weich überdecken.
           child: toolbar,
+          ), // aimflix: Nur der Grund animiert, der Leistenfokus bleibt erhalten.
         ),
       );
     }

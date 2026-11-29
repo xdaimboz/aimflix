@@ -563,6 +563,8 @@ class _HomeShellState extends State<_HomeShell>
 
       if (!preserveBackground) {
         _backdropDebounce = Timer(_backdropDelay, () {
+          // aimflix: Der dunkle Startgrund braucht auch beim Fokuswechsel kein Vollbild.
+          if (aimflixThemeAktiv) return;
           _backgroundService.setBackground(
             item,
             context: BlurContext.browsing,
@@ -710,7 +712,9 @@ class _HomeShellState extends State<_HomeShell>
               seasonalFollower &&
               PlatformDetection.isDesktop &&
               !PlatformDetection.isTV,
+          child: aimflixHomeScroll( // aimflix: Leiste und Liste teilen den lokalen Scrollbeobachter.
           child: NavigationLayout(
+            pinTopToolbar: aimflixThemeAktiv, // aimflix: Die Leiste bleibt über den Reihen.
             activeRoute: Destinations.home,
             child: QuickReturnWrapper(
               isAtStart: _isScrolledToTopNotifier,
@@ -718,6 +722,8 @@ class _HomeShellState extends State<_HomeShell>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  // aimflix: Der Bannerverlauf endet direkt auf dem Scaffold-Grund.
+                  if (!aimflixThemeAktiv) ...[
                   if (backdropStyle != UserPreferences.homeBackdropOff)
                     ValueListenableBuilder<String?>(
                       valueListenable: _backdropUrlNotifier,
@@ -732,6 +738,7 @@ class _HomeShellState extends State<_HomeShell>
                       },
                     ),
                   const HomeGradientScrim(),
+                  ], // aimflix: Beide Moonfin-Schichten gehören zusammen.
                   Positioned.fill(
                     child: _ContentRows(
                       key: _contentRowsKey,
@@ -774,6 +781,7 @@ class _HomeShellState extends State<_HomeShell>
               ),
             ),
           ),
+          ), // aimflix: Ende des lokalen Scrollbeobachters.
         ),
       ),
     );
@@ -1107,6 +1115,10 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   double _desktopRowFocusTargetTop() {
+    // aimflix: Reihentitel unter der festen Leiste ausrichten.
+    if (aimflixThemeAktiv) {
+      return math.max(TopToolbar.baseHeightFor(context), _showHomeRowInfoOverlay() ? _overlayBottom : 0.0);
+    }
     if (!_scrollController.hasClients) return 0.0;
     final viewportHeight = _scrollController.position.viewportDimension;
     if (viewportHeight <= 0.0) return 0.0;
@@ -3430,6 +3442,8 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   double _tvTargetTopForRow(int rowIndex) {
+    // aimflix: Rasterreihen beginnen unter der Leiste, der separate Banner bleibt bei Null.
+    if (aimflixThemeAktiv) return _desktopRowFocusTargetTop();
     final defaultTop = _overlayBottom + 8.0;
     final row = rowIndex < widget.viewModel.rows.length ? widget.viewModel.rows[rowIndex] : null;
     if (row == null) return defaultTop;

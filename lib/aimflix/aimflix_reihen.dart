@@ -30,6 +30,14 @@ class AimflixReihenKonfig {
     final text = await rootBundle.loadString('assets/aimflix/reihen.json');
     return AimflixReihenKonfig.fromJson(jsonDecode(text) as Map<String, dynamic>);
   }
+
+  static final _ersteLadung = laden();
+  static AimflixReihenKonfig? _gespeichert;
+
+  /// Gleichzeitige Sammlungsseiten teilen den Ladevorgang. Spätere Aufrufe
+  /// bekommen die bereits dekodierte Konfiguration.
+  static Future<AimflixReihenKonfig> ausSpeicher() async =>
+      _gespeichert ??= await _ersteLadung;
 }
 
 List<String> aimflixFolgeAus(Map<String, dynamic>? boxSetRaw) {

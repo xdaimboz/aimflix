@@ -23,6 +23,7 @@ import 'package:server_core/server_core.dart';
 
 // aimflix: Der Detailkopf richtet sich nach dem aktuell gewählten Theme.
 import '../../../aimflix/aimflix_detail_content.dart';
+import '../../../aimflix/aimflix_sammlung_seite.dart'; // aimflix: Eigene Vollansicht für Sammlungen.
 import '../../../aimflix/aimflix_theme.dart';
 import '../../../data/models/aggregated_item.dart';
 import '../../../data/repositories/item_mutation_repository.dart';
@@ -704,6 +705,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
     }
 
     Widget body = NavigationLayout(
+      pinTopToolbar: aimflixThemeAktiv, // aimflix: Detailinhalte scrollen unter der Leiste.
       showBackButton: showBackButton,
       showNavigationChrome: showNavigationChrome,
       child: _buildBody(context),
@@ -893,6 +895,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
           ],
         ),
       ),
+      // aimflix: BoxSets verwenden den Sammlungskopf und das Plakatraster.
+      ItemDetailState.ready
+          when aimflixThemeAktiv && !widget.quickLook &&
+              _viewModel.item?.type == 'BoxSet' =>
+        AimflixSammlungSeite(
+          key: ValueKey(_viewModel.item!.id),
+          viewModel: _viewModel,
+          initialFocusNode: _ensureInitialFocusNode(),
+        ),
       // aimflix: Der LG-Kopf ersetzt die Vollansicht, Quick Look öffnet die Schublade.
       ItemDetailState.ready
           when aimflixThemeAktiv && !widget.quickLook &&
