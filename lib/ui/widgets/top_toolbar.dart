@@ -54,6 +54,7 @@ import '../../util/focus/input_mode_tracker.dart';
 import '../navigation/app_router.dart';
 import 'adaptive/sf_symbol.dart';
 import 'user_avatar_image.dart';
+import 'package:flutter/foundation.dart' show ValueListenable; // aimflix: Ausblenden der Startreihen.
 import '../../aimflix/aimflix_theme.dart'; // aimflix: Leiste nach aktivem Theme wählen.
 
 part '../../aimflix/aimflix_top_toolbar.dart'; // aimflix: Eigenes Layout getrennt halten.
@@ -651,7 +652,9 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     // aimflix: Die ganze Leiste einschließlich TV-Overscan erhält den LG-Hintergrund.
     final toolbar = _buildToolbar(context);
     // aimflix: Auf Home bleibt das Banner bis unter den oberen Lesbarkeitsverlauf sichtbar.
-    if (aimflixThemeAktiv && widget.activeRoute == Destinations.home) {
+    // aimflix: Sammlungsseiten zeigen ihr Bild ebenfalls unter der Leiste.
+    if (aimflixThemeAktiv &&
+        (widget.activeRoute == Destinations.home || _AimflixUeberBild.aktiv(context))) {
       return Material(
         type: MaterialType.transparency,
         child: DecoratedBox(
@@ -662,9 +665,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
               colors: [Color(0xB3000000), Color(0x00000000)],
             ),
           ),
-          child: _AimflixHomeLeistenGrund( // aimflix: Beim Scrollen den Verlauf weich überdecken.
           child: toolbar,
-          ), // aimflix: Nur der Grund animiert, der Leistenfokus bleibt erhalten.
         ),
       );
     }

@@ -111,6 +111,7 @@ import '../../widgets/seerr/seerr_status_dot.dart';
 import '../../widgets/seerr/seerr_status_pill.dart';
 import '../../widgets/change_artwork_dialog.dart';
 import '../../widgets/navigation_layout.dart';
+import '../../widgets/top_toolbar.dart' show aimflixLeisteUeberBild; // aimflix: Leiste über dem Sammlungsbild.
 import '../../widgets/bottom_nav/bottom_navbar.dart';
 import '../../widgets/horizontal_scroll_section.dart';
 import '../../widgets/rating_display.dart';
@@ -704,12 +705,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
       );
     }
 
-    Widget body = NavigationLayout(
+    // aimflix: Auf Sammlungsseiten liegt die Leiste durchsichtig über dem Bild.
+    Widget body = aimflixLeisteUeberBild(
+      aktiv: !widget.quickLook && _viewModel.item?.type == 'BoxSet',
+      child: NavigationLayout(
       pinTopToolbar: aimflixThemeAktiv, // aimflix: Detailinhalte scrollen unter der Leiste.
       showBackButton: showBackButton,
       showNavigationChrome: showNavigationChrome,
       child: _buildBody(context),
-    );
+    ),
+    ); // aimflix: Ende des Bild-Markers.
 
     if (!PlatformDetection.isTV) {
       final content = body;

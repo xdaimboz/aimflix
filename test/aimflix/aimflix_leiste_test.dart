@@ -144,7 +144,6 @@ Future<GoRouter> _pump(
   String location = '/',
   List<GoRoute> routes = const [],
   double width = 1600,
-  ScrollController? homeScroll,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 900);
@@ -154,12 +153,7 @@ Future<GoRouter> _pump(
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) => Scaffold(body: homeScroll == null
-            ? TopToolbar(activeRoute: activeRoute)
-            : aimflixHomeScroll(child: Stack(children: [
-                ListView(controller: homeScroll, children: const [SizedBox(height: 3000)]),
-                TopToolbar(activeRoute: activeRoute),
-              ]))),
+        builder: (_, _) => Scaffold(body: TopToolbar(activeRoute: activeRoute)),
       ),
       ...routes,
     ],
@@ -258,23 +252,27 @@ void main() {
     });
   }
 
-  testWidgets('Home-Leiste blendet beim Scrollen ein und am Anfang wieder aus', (tester) async {
-    final scroll = ScrollController();
-    addTearDown(scroll.dispose);
-    await _pump(tester, homeScroll: scroll);
-    Color farbe() => tester.widget<ColoredBox>(
-      find.byKey(const ValueKey('aimflix-home-leistenfarbe')),
-    ).color;
-    expect(farbe().a, 0);
-    scroll.jumpTo(180);
+  testWidgets('Über einem Sammlungsbild ist die Leiste durchsichtig', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1600, 900);
+    addTearDown(tester.view.reset);
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, _) => Scaffold(body: aimflixLeisteUeberBild(
+        aktiv: true, child: const TopToolbar(),
+      ))),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(
+      routerConfig: router,
+      locale: const Locale('de'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+    ));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(farbe().a, inExclusiveRange(0, 1));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(farbe(), const Color(0xFF141414));
-    scroll.jumpTo(0);
-    await tester.pumpAndSettle();
-    expect(farbe().a, 0);
+    final material = tester.widget<Material>(find.descendant(
+      of: find.byType(TopToolbar), matching: find.byType(Material),
+    ).first);
+    expect(material.type, MaterialType.transparency);
   });
 
   testWidgets('Anfragen braucht Seerr und die Menüfreigabe', (tester) async {

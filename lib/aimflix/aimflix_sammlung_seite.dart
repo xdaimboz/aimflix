@@ -191,14 +191,16 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
       if (teilstand) '${box.childCount} Titel insgesamt',
     ].join(' · ');
     return Stack(fit: StackFit.expand, children: [
-      // Das Bild beginnt unter der deckenden Leiste, damit sein oberer Teil sichtbar bleibt.
-      Positioned(top: leistenUnterkante, left: 0, right: 0, height: bildHoehe,
+      // Das Bild läuft bis ganz oben unter die durchsichtige Leiste.
+      // Ganze Pixel, sonst scheint an der Unterkante eine Bildzeile durch.
+      Positioned(top: 0, left: 0, right: 0, height: (bildHoehe + leistenUnterkante).roundToDouble(),
         child: ValueListenableBuilder<AggregatedItem?>(
           valueListenable: _bildFokus,
           builder: (_, fokus, _) => _hintergrund(_bildUrl(fokus ?? startBild)),
         ),
       ),
-      Padding(padding: EdgeInsets.only(top: leiste), child: CustomScrollView(
+      // Plakate laufen unter der Leiste weich aus, das Bild dahinter bleibt stehen.
+      Padding(padding: EdgeInsets.only(top: leiste), child: aimflixObenAusblenden(bis: 0, child: CustomScrollView(
         scrollCacheExtent: ScrollCacheExtent.pixels(zeilenHoehe + 120 * s),
         slivers: [
           SliverToBoxAdapter(child: SizedBox(
@@ -254,7 +256,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
           ],
           SliverToBoxAdapter(child: SizedBox(height: 32 * s)),
         ],
-      )),
+      ))),
     ]);
   }
 
@@ -300,12 +302,8 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     ))),
     const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
       begin: Alignment.bottomCenter, end: Alignment.topCenter,
-      colors: [_grund, _klar], stops: [0, .55],
-    ))),
-    // Nur ein schmaler Übergang aus der Leiste, keine harte Kante.
-    const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-      begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [_grund, _klar], stops: [0, .06],
+      // Unten ein schmaler voller Streifen, damit die Bildkante nicht durchscheint.
+      colors: [_grund, _klar], stops: [.02, .55],
     ))),
   ]);
 }

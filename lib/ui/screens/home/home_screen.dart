@@ -712,7 +712,6 @@ class _HomeShellState extends State<_HomeShell>
               seasonalFollower &&
               PlatformDetection.isDesktop &&
               !PlatformDetection.isTV,
-          child: aimflixHomeScroll( // aimflix: Leiste und Liste teilen den lokalen Scrollbeobachter.
           child: NavigationLayout(
             pinTopToolbar: aimflixThemeAktiv, // aimflix: Die Leiste bleibt über den Reihen.
             activeRoute: Destinations.home,
@@ -740,7 +739,9 @@ class _HomeShellState extends State<_HomeShell>
                   const HomeGradientScrim(),
                   ], // aimflix: Beide Moonfin-Schichten gehören zusammen.
                   Positioned.fill(
-                    child: _ContentRows(
+                    // aimflix: Gescrollte Reihen laufen unter der durchsichtigen Leiste weich aus.
+                    child: aimflixReihenAusblenden(oben: _isScrolledToTopNotifier, child:
+                    _ContentRows(
                       key: _contentRowsKey,
                       viewModel: _viewModel,
                       mediaBarViewModel: _viewModel.mediaBarViewModel,
@@ -755,6 +756,7 @@ class _HomeShellState extends State<_HomeShell>
                         }
                       },
                     ),
+                    ), // aimflix: Ende des Ausblendens.
                   ),
                   if (seasonalEffect != UserPreferences.seasonalNone)
                     Positioned.fill(
@@ -781,7 +783,6 @@ class _HomeShellState extends State<_HomeShell>
               ),
             ),
           ),
-          ), // aimflix: Ende des lokalen Scrollbeobachters.
         ),
       ),
     );

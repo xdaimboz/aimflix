@@ -1,53 +1,46 @@
 part of '../ui/widgets/top_toolbar.dart';
 
-Widget aimflixHomeScroll({required Widget child}) =>
-    aimflixThemeAktiv ? ScrollNotificationObserver(child: child) : child;
+/// Seiten mit großem Bild oben (Sammlungen): Die Leiste liegt wie auf Home
+/// durchsichtig über dem Bild, auch beim Scrollen.
+Widget aimflixLeisteUeberBild({required bool aktiv, required Widget child}) =>
+    aimflixThemeAktiv && aktiv ? _AimflixUeberBild(child: child) : child;
 
-class _AimflixHomeLeistenGrund extends StatefulWidget {
-  const _AimflixHomeLeistenGrund({required this.child});
-  final Widget child;
-
-  @override
-  State<_AimflixHomeLeistenGrund> createState() => _AimflixHomeLeistenGrundState();
-}
-
-class _AimflixHomeLeistenGrundState extends State<_AimflixHomeLeistenGrund> {
-  ScrollNotificationObserverState? _beobachter;
-  bool _gescrollt = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final beobachter = ScrollNotificationObserver.maybeOf(context);
-    if (beobachter == _beobachter) return;
-    _beobachter?.removeListener(_beiScroll);
-    _beobachter = beobachter;
-    _beobachter?.addListener(_beiScroll);
-  }
-
-  void _beiScroll(ScrollNotification n) {
-    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return;
-    final gescrollt = n.metrics.pixels > n.metrics.minScrollExtent;
-    if (_gescrollt != gescrollt) setState(() => _gescrollt = gescrollt);
-  }
-
-  @override
-  void dispose() {
-    _beobachter?.removeListener(_beiScroll);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween<double>(end: _gescrollt ? 1 : 0),
-    duration: const Duration(milliseconds: 200),
-    child: widget.child,
-    builder: (_, alpha, child) => ColoredBox(
-      key: const ValueKey('aimflix-home-leistenfarbe'),
-      color: const Color(0xFF141414).withValues(alpha: alpha),
+/// Blendet Inhalte oben bis [bis] aus und lässt sie über [weich] Pixel weich
+/// einlaufen, damit unter der durchsichtigen Leiste nichts durch die Schrift läuft.
+Widget aimflixObenAusblenden({required double bis, double weich = 48, required Widget child}) =>
+    ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (r) => LinearGradient(
+        begin: Alignment.topCenter, end: Alignment.bottomCenter,
+        colors: const [Color(0x00000000), Color(0xFF000000)],
+        stops: [
+          (bis / r.height).clamp(0.0, 1.0),
+          ((bis + weich) / r.height).clamp(0.0, 1.0),
+        ],
+      ).createShader(r),
       child: child,
-    ),
-  );
+    );
+
+/// Startseite: Erst wenn die Reihen gescrollt sind, laufen sie unter der Leiste aus,
+/// oben bleibt das Banner hinter der Leiste ganz sichtbar.
+Widget aimflixReihenAusblenden({required ValueListenable<bool> oben, required Widget child}) =>
+    !aimflixThemeAktiv ? child : ValueListenableBuilder<bool>(
+      valueListenable: oben,
+      child: child,
+      builder: (context, amAnfang, reihen) => aimflixObenAusblenden(
+        bis: amAnfang ? -48 : TopToolbar.baseHeightFor(context) - 30,
+        child: reihen!,
+      ),
+    );
+
+class _AimflixUeberBild extends InheritedWidget {
+  const _AimflixUeberBild({required super.child});
+
+  static bool aktiv(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_AimflixUeberBild>() != null;
+
+  @override
+  bool updateShouldNotify(_AimflixUeberBild oldWidget) => false;
 }
 
 /// Bei oben fixierter Navigation reserviert NavigationLayout selbst nur die
