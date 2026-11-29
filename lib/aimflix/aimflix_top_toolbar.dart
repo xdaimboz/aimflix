@@ -138,11 +138,26 @@ extension on _TopToolbarState {
     );
   }
 
-  Widget _aimflixStart() => Image.asset(
-    'assets/images/logo_and_text.png',
-    fit: BoxFit.contain,
-    semanticLabel: 'AIMFLIX',
-  );
+  Widget _aimflixStart() {
+    // Linke Kante des Schriftzugs auf der Linie des Startseiten-Banners (64 * s),
+    // wie aimflix am LG; die Leiste selbst ist um hPad eingerückt.
+    final size = MediaQuery.sizeOf(context);
+    final s = math.min(size.width / 1920, size.height / 1080);
+    final hPad = PlatformDetection.useLeanbackUi
+        ? _kOverscanH
+        : PlatformDetection.useMobileUi
+        ? 12.0
+        : 32.0;
+    return Transform.translate(
+      offset: Offset(64 * s - hPad, 0),
+      child: Image.asset(
+        'assets/images/logo_and_text.png',
+        fit: BoxFit.contain,
+        alignment: Alignment.centerLeft,
+        semanticLabel: 'AIMFLIX',
+      ),
+    );
+  }
 
   AggregatedLibrary? _aimflixActiveLibrary(List<AggregatedLibrary> libraries) {
     final active = Uri.tryParse(widget.activeRoute ?? '');

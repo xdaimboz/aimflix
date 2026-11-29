@@ -73,4 +73,22 @@ void main() {
       expect(eintrag, contains(ziel), reason: titel);
     }
   });
+
+  test('Navigation zeigt bei aimflix nur den Anfragen-Schalter', () {
+    final code = File('lib/ui/screens/settings/panel/navigation_category_screen.dart').readAsStringSync();
+    expect(code, contains('if (aimflixThemeAktiv) return _aimflixNavigation(l10n, seerrEnabledOnAccount);'));
+    final aimflix = code.substring(code.indexOf('Widget _aimflixNavigation('),
+        code.indexOf('Widget build(BuildContext context)'));
+    expect(aimflix, contains('UserPreferences.showSeerrButton'));
+    for (final schalter in ['navbarPosition', 'navbarOpacity', 'showShuffleButton',
+        'showGenresButton', 'showLibrariesInToolbar', 'navbarAlwaysExpanded']) {
+      expect(aimflix, isNot(contains(schalter)), reason: schalter);
+    }
+  });
+
+  test('Live-Vorschau mit Moonfins Leiste fehlt bei aimflix', () {
+    final code = File('lib/ui/screens/settings/settings_side_panel.dart').readAsStringSync();
+    expect(code, contains(
+        'if (aimflixThemeAktiv) return Align(alignment: Alignment.topCenter, child: inspector());'));
+  });
 }

@@ -882,6 +882,8 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
         child: const SettingsPreviewInspector(),
       ),
     );
+    // aimflix: Moonfins Vorschau zeigt Moonfins Leiste und Startseite; bei aimflix nur die Beschreibung.
+    if (aimflixThemeAktiv) return Align(alignment: Alignment.topCenter, child: inspector());
     if (sideBySide) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,

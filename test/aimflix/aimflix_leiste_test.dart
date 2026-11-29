@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -210,6 +212,16 @@ void main() {
     PlatformDetection.setInterfaceLayout(InterfaceLayout.automatic);
     await GetIt.instance.reset();
   });
+
+  for (final (breite, links) in [(1600.0, 900 * 64 / 1080), (1920.0, 64.0)]) {
+    testWidgets('Wortmarke steht auf der Banner-Linie bei $breite', (tester) async {
+      await _pump(tester, width: breite);
+      final logo = find.image(const AssetImage('assets/images/logo_and_text.png'));
+      final hoehe = tester.view.physicalSize.height;
+      expect(tester.getTopLeft(logo).dx,
+          closeTo(math.min(breite / 1920, hoehe / 1080) * 64, 0.5), reason: '$links');
+    });
+  }
 
   testWidgets('LG-Reihenfolge von der Wortmarke bis zur Uhr', (tester) async {
     await _pump(tester);

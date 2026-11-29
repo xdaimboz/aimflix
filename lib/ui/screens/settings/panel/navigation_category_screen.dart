@@ -46,10 +46,39 @@ class _NavigationCategoryScreenState extends State<_NavigationCategoryScreen> {
         .join(' · ');
   }
 
+  // aimflix: Schlanke Navigationsseite; Position, Deckkraft und Knöpfe wertet die aimflix-Leiste nicht aus.
+  Widget _aimflixNavigation(AppLocalizations l10n, bool seerrEnabledOnAccount) => Scaffold(
+    appBar: buildSettingsAppBar(context, Text(l10n.navigationBar)),
+    body: ListView(
+      children: [
+        _SectionHeader(l10n.navButtons),
+        adaptiveListSection(
+          children: [
+            if (seerrEnabledOnAccount && _syncService.seerrAvailable)
+              SwitchPreferenceTile(
+                key: const ValueKey(BottomNavTab.discover),
+                preference: UserPreferences.showSeerrButton,
+                title: 'Anfragen in der Leiste',
+                subtitle: 'Zeigt „Anfragen“ oben in der Leiste',
+                iconBuilder: (size, color) => Image.asset(
+                  'assets/icons/seerr.png',
+                  width: size,
+                  height: size,
+                ),
+                onChanged: _pushPersonalizationSync,
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final seerrEnabledOnAccount = GetIt.instance<SeerrPreferences>().enabled;
+    // aimflix: Die aimflix-Leiste ist fest oben; von hier wirkt nur der Anfragen-Schalter.
+    if (aimflixThemeAktiv) return _aimflixNavigation(l10n, seerrEnabledOnAccount);
     final availableNavbarPositions = NavigationLayout.availableNavbarPositions;
     final prefs = GetIt.instance<UserPreferences>();
     final currentNavbarPosition = prefs.get(UserPreferences.navbarPosition);
