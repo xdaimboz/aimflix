@@ -6,7 +6,9 @@ import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:moonfin/aimflix/aimflix_vorgaben.dart';
 import 'package:moonfin/preference/preference_constants.dart';
 import 'package:moonfin/preference/user_preferences.dart';
+import 'package:moonfin/ui/screens/playback/osd_buttons.dart';
 import 'package:moonfin/util/language_matching.dart';
+import 'package:moonfin/util/platform_detection.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 import 'package:server_core/server_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,16 +40,49 @@ void main() {
     expect(prefs.get(UserPreferences.homeRowsStyle), HomeRowsStyle.v1);
   });
 
+  test('TV-Vorgabe lässt Kapitel, Folgen, Untertitel und Audio sichtbar', () async {
+    PlatformDetection.setTvMode(true);
+    addTearDown(() => PlatformDetection.setTvMode(false));
+
+    await aimflixVorgabenSetzen(prefs);
+
+    expect(prefs.containsPreference(UserPreferences.hiddenOsdButtonsTv), isTrue);
+    expect(osdButtonLayout.hidden(prefs), {
+      OsdButton.syncPlay.id,
+      OsdButton.favorite.id,
+      OsdButton.speed.id,
+      OsdButton.castAndCrew.id,
+      OsdButton.quality.id,
+      OsdButton.zoom.id,
+      OsdButton.info.id,
+    });
+    expect(visibleOsdButtonIds(prefs), [
+      OsdButton.chapters.id,
+      OsdButton.episodes.id,
+      OsdButton.subtitles.id,
+      OsdButton.audio.id,
+    ]);
+  });
+
+  test('Neustart erhält eine eigene Auswahl ausgeblendeter TV-Knöpfe', () async {
+    final auswahl = OsdButton.subtitles.id;
+    await prefs.set(UserPreferences.hiddenOsdButtonsTv, auswahl);
+    await aimflixVorgabenSetzen(UserPreferences(store));
+    expect(prefs.get(UserPreferences.hiddenOsdButtonsTv), auswahl);
+  });
+
   test('Neustart erhält auch explizit gewählte Moonfin-Standardwerte', () async {
     await prefs.set(UserPreferences.customThemeId, '');
     await prefs.set(UserPreferences.use24HourClock, false);
     await prefs.set(UserPreferences.homeRowInfoOverlay, true);
     await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.carousel);
+    await prefs.set(UserPreferences.hiddenOsdButtonsTv, '');
     await aimflixVorgabenSetzen(UserPreferences(store));
     expect(prefs.get(UserPreferences.customThemeId), '');
     expect(prefs.get(UserPreferences.use24HourClock), isFalse);
     expect(prefs.get(UserPreferences.homeRowInfoOverlay), isTrue);
     expect(prefs.get(UserPreferences.homeRowsStyle), HomeRowsStyle.carousel);
+    expect(prefs.get(UserPreferences.hiddenOsdButtonsTv), '');
   });
 
   test('zweites Profil bekommt eigene Vorgaben nach der Migration', () async {

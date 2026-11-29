@@ -22,6 +22,9 @@ import 'package:screen_brightness_platform_interface/screen_brightness_platform_
 import 'package:volume_controller/volume_controller.dart';
 import 'package:window_manager/window_manager.dart';
 
+// aimflix: Den OSD-Verlauf passend zum aktiven Theme auswählen.
+import '../../../aimflix/aimflix_player.dart';
+import '../../../aimflix/aimflix_theme.dart' show aimflixThemeAktiv;
 import '../../../data/utils/chapter_markers.dart';
 import '../../../data/utils/episode_cast_utils.dart';
 import '../../../data/utils/server_trickplay.dart';
@@ -4429,6 +4432,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                               maintainFocusability: true,
                               child: Stack(
                                 children: [
+                                  // aimflix: Wie am LG nur die Bildränder hinter den Bedienelementen abdunkeln.
+                                  if (aimflixThemeAktiv)
+                                    const AimflixPlayerVerlauf()
+                                  else
                                   const Positioned.fill(
                                     child: IgnorePointer(
                                       child: ColoredBox(
