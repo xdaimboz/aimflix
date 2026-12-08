@@ -870,9 +870,13 @@ class _ContentRowsState extends State<_ContentRows>
   final _aimflixAbspielenFokus = FocusNode(debugLabel: 'home_aimflix_abspielen');
   final _aimflixNeuLadenFokus = FocusNode(debugLabel: 'home_aimflix_neu_laden'); // aimflix: Rückweg aus der Leiste
   FocusNode? _aimflixRuecksprung;
+  // aimflix: Verspätetes Banner holt den Startfokus nach, solange der Nutzer noch nicht navigiert hat.
+  bool _aimflixStartfokusOffen = true;
+  int? _aimflixStartIndex;
+  GoRouter? _aimflixRouter;
   double _aimflixKopfHoehe = 0;
   bool get _aimflixHatKopf =>
-      widget.viewModel.aimflixStart.banner.value != null ||
+      widget.viewModel.aimflixStart.banner.value?.titel.isNotEmpty == true ||
       widget.viewModel.aimflixStart.kacheln.value.isNotEmpty;
   final _playbackManager = GetIt.instance<PlaybackManager>();
   final _audioArbiter = GetIt.instance<PlaybackArbiter>();
@@ -1114,6 +1118,7 @@ class _ContentRowsState extends State<_ContentRows>
   static const double _activeRowRecalcDistance = 48.0;
 
   void _markUserGesture() {
+    if (aimflixThemeAktiv) _aimflixStartfokusOffen = false; // aimflix: Eigene Eingabe beendet den verspäteten Startfokus.
     if (!kIsWeb) return;
     if (!widget.prefs.get(UserPreferences.previewAudioEnabled)) return;
     final player = _previewPlayer;
@@ -1123,6 +1128,13 @@ class _ContentRowsState extends State<_ContentRows>
 
   double get _previewAudioLevel =>
       widget.prefs.get(UserPreferences.previewVolume).toDouble();
+
+  // aimflix: Aktiven Router aus dem Kontext merken, damit der Startfokus auch im lokalen Test-Router greift.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _aimflixRouter = GoRouter.maybeOf(context);
+  }
 
   @override
   void didUpdateWidget(covariant _ContentRows oldWidget) {
@@ -1223,6 +1235,11 @@ class _ContentRowsState extends State<_ContentRows>
       if (_mediaBarFocusNode.hasPrimaryFocus) {
         _aimflixKopfFokussieren();
       } else {
+        // aimflix: Abspielen oder eine manuelle Kachelwahl schließen den Startfokus ab.
+        if (identical(primary, _aimflixAbspielenFokus) ||
+            (_aimflixRuecksprung != null && !identical(_aimflixRuecksprung, primary))) {
+          _aimflixStartfokusOffen = false;
+        }
         _aimflixRuecksprung = primary;
       }
     }
@@ -1243,6 +1260,11 @@ class _ContentRowsState extends State<_ContentRows>
         primary is FocusScopeNode ||
         identical(primary, globalShortcutFocusNode);
     final onToolbar = TopToolbar.isFocusedNotifier.value;
+    // aimflix: Ein Ausflug in Leiste, Seitenmenü oder Dialog beendet den verspäteten Startfokus.
+    if (aimflixThemeAktiv && _aimflixStartfokusOffen &&
+        (onToolbar || onSidebar || SettingsPanel.isOpenNotifier.value || OverlaySheetController.hasOpenSheet)) {
+      _aimflixStartfokusOffen = false;
+    }
     final chromeFocusActive =
         SettingsPanel.isOpenNotifier.value ||
         (!onIdleFocus && !desktopUnfocused && !onMediaBar && !hasRowContext);
@@ -2597,8 +2619,42 @@ class _ContentRowsState extends State<_ContentRows>
     });
   }
 
+  // aimflix: Kommt das Banner nach zwischengespeicherten Reihen oder Kacheln, holt Abspielen den Startfokus nach.
+  void _aimflixStartfokusNachholen(AimflixBanner? banner) {
+    if (!_aimflixStartfokusOffen || banner == null || banner.titel.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !aimflixThemeAktiv || !_aimflixStartfokusOffen) return;
+      if (PlatformDetection.useMobileUi || !PlatformDetection.isTV) {
+        _aimflixStartfokusOffen = false;
+        return;
+      }
+      if (!_mayRestoreHomeFocus()) return;
+      if (TopToolbar.isFocusedNotifier.value || LeftSidebar.isFocusedNotifier.value) {
+        _aimflixStartfokusOffen = false;
+        return;
+      }
+      final reihe = _activeFocusedRowIndex;
+      if (reihe != null && _aimflixStartIndex == null && (_rowStateOf(reihe)?.focusedIndex ?? 0) > 0) {
+        _aimflixStartfokusOffen = false;
+        return;
+      }
+      if (_aimflixAbspielenFokus.context == null || !_aimflixAbspielenFokus.canRequestFocus) {
+        return;
+      }
+      _aimflixStartfokusOffen = false;
+      _aimflixRuecksprung = null;
+      widget.onItemSelected(null, preserveBackground: _isAyaMode());
+      if (_scrollController.hasClients && _scrollController.offset > 0) {
+        _scrollController.jumpTo(0);
+      }
+      _aimflixAbspielenFokus.requestFocus();
+      _initialFocusResolved = true;
+    });
+  }
+
   bool _isHomeRouteActive() {
-    final path = appRouter.routerDelegate.currentConfiguration.uri.path;
+    final router = aimflixThemeAktiv && mounted ? (_aimflixRouter ?? appRouter) : appRouter; // aimflix: Lokale Test-Router erkennen.
+    final path = router.routerDelegate.currentConfiguration.uri.path;
     final onHomePath =
         path == Destinations.home || path.startsWith('${Destinations.home}/');
     if (!onHomePath || !mounted) return false;
@@ -3096,6 +3152,7 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   Future<void> _moveFocusFromMediaBarToRows() async {
+    if (aimflixThemeAktiv) _aimflixStartfokusOffen = false; // aimflix: Nutzer wechselt selbst in die Reihen.
     if (!_mediaBarFocusNode.hasFocus) {
       return;
     }
@@ -3672,6 +3729,7 @@ class _ContentRowsState extends State<_ContentRows>
   /// Runs before the pushed route's focus change lands, so the outgoing focus
   /// still reads true here.
   void noteLeavingHome() {
+    if (aimflixThemeAktiv) _aimflixStartfokusOffen = false; // aimflix: Verlassen der Startseite beendet den Startfokus.
     _returnFocusToMediaBar = _mediaBarFocusNode.hasFocus;
     _returnScrollRowId = null;
     _returnScrollRowShift = null;
@@ -5117,6 +5175,7 @@ class _ContentRowsState extends State<_ContentRows>
       onPointerDown: (_) => _markUserGesture(),
       onPointerSignal: (pointerSignal) {
         if (pointerSignal is PointerScrollEvent) {
+          if (aimflixThemeAktiv) _aimflixStartfokusOffen = false; // aimflix: Scrollrad zählt als eigene Navigation.
           _lastMouseWheelTime = DateTime.now();
           // A wheel tick is the user taking over, so the delayed realign on
           // return must not fight it.
@@ -5152,10 +5211,11 @@ class _ContentRowsState extends State<_ContentRows>
                             valueListenable: widget.viewModel.aimflixStart.kacheln,
                             builder: (context, kacheln, _) {
                               _aimflixKopfMessen(context);
+                              _aimflixStartfokusNachholen(banner); // aimflix: Verspätetes Banner erhält den Startfokus.
                               return Focus(
                                 focusNode: _mediaBarFocusNode,
                                 skipTraversal: true,
-                                canRequestFocus: banner != null || kacheln.isNotEmpty,
+                                canRequestFocus: banner?.titel.isNotEmpty == true || kacheln.isNotEmpty,
                                 onKeyEvent: (_, event) {
                                   if (!event.isActionable || !event.logicalKey.isDownKey) {
                                     return KeyEventResult.ignored;
@@ -6150,6 +6210,14 @@ class _ContentRowsState extends State<_ContentRows>
           ),
           onLeftEdge: _onRowLeftEdge,
           onIndexChanged: (index, item) {
+          // aimflix: Erst ein echter Kartenwechsel beendet das Warten auf den Banner-Startfokus.
+          if (aimflixThemeAktiv && _aimflixStartfokusOffen) {
+            if (_aimflixStartIndex == null) {
+              _aimflixStartIndex = index;
+            } else if (_aimflixStartIndex != index) {
+              _aimflixStartfokusOffen = false;
+            }
+          }
           if (identical(item, _seeAllItem)) {
             _finishSharedPreview();
             return;

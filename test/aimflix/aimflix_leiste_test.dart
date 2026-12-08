@@ -7,10 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mocktail/mocktail.dart' show Mock, when, verify;
+import 'package:mocktail/mocktail.dart' show Mock, any, when, verify;
 import 'package:moonfin/aimflix/aimflix_featured.dart';
 import 'package:moonfin/aimflix/aimflix_reihen_lader.dart';
 import 'package:moonfin/aimflix/aimflix_start_kopf.dart';
+import 'package:moonfin/data/models/aggregated_item.dart';
+import 'package:moonfin/data/models/home_row.dart';
 import 'package:moonfin/data/models/media_bar_state.dart';
 import 'package:moonfin/data/services/theme_music_service.dart';
 import 'package:moonfin/data/viewmodels/media_bar_view_model.dart';
@@ -42,6 +44,7 @@ import 'package:moonfin/ui/screens/detail/item_detail_screen.dart';
 import 'package:moonfin/ui/screens/detail/quick_look/quick_look_detail_content.dart';
 import 'package:moonfin/ui/screens/settings/settings_side_panel.dart';
 import 'package:moonfin/l10n/app_localizations_de.dart';
+import 'package:moonfin/ui/widgets/focus/hub_focus_memory.dart';
 import 'package:moonfin/ui/widgets/navigation_layout.dart';
 import 'package:moonfin/ui/widgets/settings/settings_panel.dart';
 import 'package:moonfin/ui/widgets/skeleton/skeleton_detail_screen.dart';
@@ -283,6 +286,7 @@ void main() {
   }
 
   Future<(_Startseite, AimflixStartSpeicher)> startseiteEinrichten() async {
+    addTearDown(HubFocusMemory.clearAll);
     final vm = _Startseite();
     final kopf = AimflixStartSpeicher((_) {}, () {});
     addTearDown(kopf.dispose);
@@ -293,6 +297,9 @@ void main() {
     when(() => vm.rows).thenReturn(const []);
     when(() => vm.mediaBarViewModel).thenReturn(medien);
     when(() => vm.load(preserveExisting: false)).thenAnswer((_) async {});
+    when(() => vm.load(preserveExisting: true)).thenAnswer((_) async {});
+    when(() => vm.loadMoreForRow(any())).thenAnswer((_) async {});
+    when(() => vm.imageApiForServer(any())).thenReturn(_Bilder());
     when(() => vm.refresh(preserveExisting: false)).thenAnswer((_) async {});
     when(() => vm.refresh(preserveExisting: true)).thenAnswer((_) async {});
     when(() => medien.state).thenReturn(const MediaBarDisabled());
@@ -308,7 +315,10 @@ void main() {
       ..registerSingleton<PlaybackArbiter>(PlaybackArbiter())
       ..registerSingleton<ScreensaverController>(schoner)
       ..registerSingleton<BackgroundService>(_Background());
-    await GetIt.instance<UserPreferences>().set(UserPreferences.navbarPosition, NavbarPosition.top);
+    final prefs = GetIt.instance<UserPreferences>();
+    await prefs.set(UserPreferences.navbarPosition, NavbarPosition.top);
+    await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+    await prefs.set(UserPreferences.homeRowInfoOverlay, false);
     return (vm, kopf);
   }
 
@@ -387,12 +397,100 @@ void main() {
       await tester.pumpAndSettle();
       expect(knopf.hasPrimaryFocus, isTrue);
     }
+    expect(Focus.of(tester.element(find.text('Abspielen'))).hasPrimaryFocus, isTrue);
     await taste(LogicalKeyboardKey.arrowDown);
     await taste(LogicalKeyboardKey.arrowRight);
     await oeffnenUndZurueck('Pixar', 'Pixar');
     await taste(LogicalKeyboardKey.arrowUp);
     await taste(LogicalKeyboardKey.arrowRight);
     await oeffnenUndZurueck('Weitere Infos', 'film');
+  });
+
+  testWidgets('Startfokus landet auf Abspielen, auch wenn Reihen vor dem Banner da sind', (tester) async {
+    final (vm, kopf) = await startseiteEinrichten();
+    const reihen = [
+      HomeRow(
+        id: 'resume',
+        title: 'Weiterschauen',
+        rowType: HomeRowType.resume,
+        items: [AggregatedItem(id: 'w1', serverId: 'a', rawData: {'Name': 'Film 1', 'Type': 'Movie'})],
+      ),
+      HomeRow(
+        id: 'latest_movies',
+        title: 'Neu in Filme',
+        rowType: HomeRowType.latestMedia,
+        items: [AggregatedItem(id: 'n1', serverId: 'a', rawData: {'Name': 'Neu 1', 'Type': 'Movie'})],
+      ),
+    ];
+    when(() => vm.rows).thenReturn(reihen);
+    await _pump(tester, location: Destinations.home, routes: [
+      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
+    ]);
+    expect(find.text('Abspielen'), findsNothing);
+    expect(Focus.of(tester.element(find.text('Film 1').first)).hasPrimaryFocus, isTrue);
+
+    kopf.banner.value = const AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'film', name: 'Bannerfilm')], autoplay: false,
+    );
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(find.text('Abspielen'))).hasPrimaryFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('Film 1').first)).hasPrimaryFocus, isFalse);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(find.text('Film 1').first)).hasPrimaryFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('Neu 1').first)).hasPrimaryFocus, isFalse);
+  });
+
+  testWidgets('Kacheln vor dem Banner hindern Abspielen nicht am Startfokus', (tester) async {
+    final (_, kopf) = await startseiteEinrichten();
+    kopf.kacheln.value = const [
+      AimflixKachel(marke: 'Disney', sammlungId: 'd', logoUrl: null,
+          farben: [Colors.black, Colors.blue], weiss: true),
+    ];
+    await _pump(tester, location: Destinations.home, routes: [
+      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
+    ]);
+    expect(Focus.of(tester.element(find.text('Disney'))).hasPrimaryFocus, isTrue);
+
+    kopf.banner.value = const AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'film', name: 'Film')], autoplay: false,
+    );
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(find.text('Abspielen'))).hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('Verspätetes Banner stiehlt den Fokus nicht nach eigener Reihen-Navigation', (tester) async {
+    final (vm, kopf) = await startseiteEinrichten();
+    const reihen = [
+      HomeRow(
+        id: 'resume',
+        title: 'Weiterschauen',
+        rowType: HomeRowType.resume,
+        items: [AggregatedItem(id: 'w1', serverId: 'a', rawData: {'Name': 'Film 1', 'Type': 'Movie'})],
+      ),
+      HomeRow(
+        id: 'latest_movies',
+        title: 'Neu in Filme',
+        rowType: HomeRowType.latestMedia,
+        items: [AggregatedItem(id: 'n1', serverId: 'a', rawData: {'Name': 'Neu 1', 'Type': 'Movie'})],
+      ),
+    ];
+    when(() => vm.rows).thenReturn(reihen);
+    await _pump(tester, location: Destinations.home, routes: [
+      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
+    ]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(find.text('Neu 1').first)).hasPrimaryFocus, isTrue);
+
+    kopf.banner.value = const AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'film', name: 'Bannerfilm')], autoplay: false,
+    );
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(find.text('Neu 1').first)).hasPrimaryFocus, isTrue);
+    expect(find.text('Abspielen'), findsOneWidget);
+    expect(Focus.of(tester.element(find.text('Abspielen'))).hasPrimaryFocus, isFalse);
   });
 
   testWidgets('Zufall wartet auf das geschlossene Panel und gibt den Fokus an Home zurück', (tester) async {
