@@ -50,7 +50,7 @@ class _AboutCategoryScreen extends StatelessWidget {
               if (AppDistribution.supportsInAppUpdates)
                 const _CheckForUpdatesTile(),
               // aimflix: Quellcode und Issue-Tracker gehören zum Fork.
-              if (aimflixThemeAktiv) ...[
+              if (kAimflix) ...[
                 aimflixLink(Icons.code, l10n.sourceCode, aimflixRepoUrl(), aimflixRepoUrl()),
                 aimflixLink(Icons.bug_report, l10n.settingsReportAnIssue,
                     l10n.settingsReportAnIssueSubtitle, aimflixRepoUrl('/issues')),
@@ -109,7 +109,7 @@ class _AboutCategoryScreen extends StatelessWidget {
                   },
                 ),
               // aimflix: Herkunft ausweisen und Moonfins Discord ausblenden.
-              if (aimflixThemeAktiv)
+              if (kAimflix)
                 aimflixLink(Icons.info_outline, 'Basiert auf Moonfin', 'Moonfin-Client/Moonfin-Core',
                     'https://github.com/Moonfin-Client/Moonfin-Core')
               else
@@ -141,12 +141,12 @@ class _AboutCategoryScreen extends StatelessWidget {
                 onTap: () => showQrOrLaunch(
                   context,
                   url:
-                      aimflixThemeAktiv ? aimflixRepoUrl('/blob/main/LICENSE') : // aimflix: Lizenz des Forks
+                      kAimflix ? aimflixRepoUrl('/blob/main/LICENSE') : // aimflix: Lizenz des Forks
                       'https://github.com/Moonfin-Client/Moonfin-Core/blob/main/LICENSE',
                   title: l10n.settingsLicenses,
                 ),
               ),
-              if (!aimflixThemeAktiv) // aimflix: Moonfins Datenschutzhinweis ausblenden.
+              if (!kAimflix) // aimflix: Moonfins Datenschutzhinweis ausblenden.
               _TvSettingsListTile(
                 leading: const Icon(Icons.privacy_tip),
                 title: Text(l10n.settingsPrivacyPolicy),
@@ -177,7 +177,7 @@ class _CheckForUpdatesTileState extends State<_CheckForUpdatesTile> {
 
   Future<void> _check() async {
     setState(() => _checking = true);
-    if (aimflixThemeAktiv) { // aimflix: Auch manuell gefundene APKs in der App installieren.
+    if (kAimflix) { // aimflix: Auch manuell gefundene APKs in der App installieren.
       await pruefeAimflixUpdateManuell(context);
     } else {
     await checkAndShowUpdateResult(context);

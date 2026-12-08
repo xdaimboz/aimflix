@@ -789,7 +789,7 @@ class PluginSyncService extends ChangeNotifier {
       return;
     }
 
-    if (type != 'settingsUpdated') {
+    if (type != 'settingsUpdated' || !settingsSyncAllowed) { // aimflix: Auch Serverereignisse dürfen keine Einstellungen übernehmen.
       return;
     }
 

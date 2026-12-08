@@ -388,6 +388,7 @@ void _registerUserScopedSingletons() {
       _getIt<UserPreferences>(),
       _getIt<MediaServerClient>(),
     ),
+    dispose: (vm) => vm.dispose(), // aimflix: Listener beim Nutzerwechsel lösen.
   );
   _getIt.registerLazySingleton(
     () => HomeViewModel(
@@ -397,6 +398,7 @@ void _registerUserScopedSingletons() {
       mediaBarViewModel: _getIt<MediaBarViewModel>(),
       multiServerRepo: _getIt<MultiServerRepository>(),
     ),
+    dispose: (vm) => vm.dispose(), // aimflix: Timer und Startspeicher freigeben.
   );
   _getIt.registerLazySingleton(
     () => ThemeMusicService(

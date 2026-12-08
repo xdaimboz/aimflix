@@ -35,7 +35,7 @@ class _AufzeichnenderAdapter implements HttpClientAdapter {
     if (pfad.endsWith('/Moonfin/Ping')) {
       antwort = {'installed': true, 'settingsSyncEnabled': true};
     } else if (pfad.contains('/Moonfin/Settings')) {
-      antwort = {};
+      antwort = {'confirmExit': false};
     }
     if (antwort == null) return ResponseBody.fromString('', 404);
     return ResponseBody.fromString(
@@ -129,6 +129,16 @@ void main() {
       );
 
       expect(einstellungsAnfragen(), isEmpty);
+    });
+
+    test('settingsUpdated übernimmt auch bei lokal aktiviertem Abgleich nichts', () async {
+      await prefs.set(UserPreferences.pluginSyncEnabled, true);
+      await prefs.set(UserPreferences.confirmExit, true);
+
+      await service.handleServerEvent(client, {'Type': 'settingsUpdated'});
+
+      expect(einstellungsAnfragen(), isEmpty);
+      expect(prefs.get(UserPreferences.confirmExit), isTrue);
     });
 
     test('Herunterladen und Zuruecksetzen fragen den Server nicht', () async {

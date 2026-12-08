@@ -145,7 +145,7 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
     super.initState();
     _additionSub = _serverRepo.additionState.listen(_onAdditionState);
     _loadServers();
-    _startDiscovery();
+    if (!kAimflix) _startDiscovery(); // aimflix: kein LAN-Scan beim festen Server
   }
 
   /// A remote's select key does nothing until something holds focus, so the
@@ -153,7 +153,7 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
   /// node pulls focus back from a dialog or sheet open over the page.
   void _focusFirstIfIdle() {
     if (!mounted) return;
-    final first = _serverRepo.servers.isEmpty
+    final first = kAimflix || _serverRepo.servers.isEmpty // aimflix: nur der Wiederholen-Knopf ist sichtbar
         ? _addServerFocus
         : _firstServerFocus;
     final current = FocusManager.instance.primaryFocus;
@@ -509,15 +509,19 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
     final id = await aimflixEnsureServer(_serverRepo);
     if (!mounted) return;
     setState(() => _isConnecting = false);
+    // aimflix: Nach einem Fehlversuch wird der vorübergehend gesperrte Knopf wieder bedienbar.
+    if (id == null) WidgetsBinding.instance.addPostFrameCallback((_) => _focusFirstIfIdle());
     if (id != null) context.go('${Destinations.server}?serverId=$id');
   }
 
   Widget _buildFooterActionButton({
+    FocusNode? focusNode, // aimflix: Startfokus für den Wiederholungsversuch
     required VoidCallback? onPressed,
     required Widget icon,
     required String label,
   }) {
     return OutlinedButton.icon(
+      focusNode: focusNode, // aimflix: angeforderten Fokus dem Knopf zuordnen
       onPressed: onPressed,
       icon: icon,
       label: Text(
@@ -573,7 +577,7 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (servers.isNotEmpty) ...[
+          if (!kAimflix && servers.isNotEmpty) ...[ // aimflix: auch alte Servereinträge ausblenden
             Text(
               l10n.savedServers,
               style: Theme.of(
@@ -589,7 +593,7 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
             const SizedBox(height: 20),
           ],
           // aimflix: keine gefundenen fremden Server zeigen.
-          if (!kAimflix) ...[
+          if (!kAimflix) ...[ // aimflix: nur Moonfin zeigt die Serverliste
           Text(
             l10n.discoveredServers,
             style: Theme.of(
@@ -658,9 +662,10 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
 
               // aimflix: statt "Server hinzufuegen" nur erneut mit dem
               // festen Server verbinden.
-              if (kAimflix && servers.isEmpty) {
+              if (kAimflix) { // aimflix: auch mit alten Fremdservern erneut verbinden
                 actions.add(
                   _buildFooterActionButton(
+                    focusNode: _addServerFocus, // aimflix: einziger Knopf beim ersten Offline-Start
                     onPressed: _isConnecting ? null : _aimflixErneutVerbinden,
                     icon: const Icon(Icons.refresh, size: 16),
                     label: 'Erneut verbinden',
@@ -668,7 +673,7 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
                 );
               }
 
-              if (!_isWebPluginMode && !kAimflix) {
+              if (!_isWebPluginMode && !kAimflix) { // aimflix: nur der feste Server
                 actions.add(
                   AddServerButton(
                     onPressed: _isConnecting ? null : _showAddServerDialog,
@@ -724,7 +729,7 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
       child: _FocusableTile(
         focusNode: focusNode,
         onTap: () => context.go('${Destinations.server}?serverId=${server.id}'),
-        onLongPress: () => _deleteServer(server),
+        onLongPress: kAimflix ? null : () => _deleteServer(server), // aimflix: festen Server behalten
         child: Row(
           children: [
             ServerTypeIcon(

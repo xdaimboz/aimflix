@@ -211,7 +211,7 @@ void main() {
     final screen = File('lib/ui/screens/home/home_screen.dart').readAsStringSync();
     final einbezogen = screen.split('bool _isMediaBarIncluded() {').last
         .split('if (!_isMediaBarEnabledByMode())').first;
-    expect(einbezogen, contains('if (aimflixThemeAktiv) return true;'));
+    expect(einbezogen, contains('_aimflixHatKopf || widget.viewModel.aimflixStart.laedt'));
     final indexNull = screen.split('if (includeMediaBar && index == 0) {').last
         .split('return ValueListenableBuilder<bool>(').first;
     expect(indexNull, matches(RegExp(
@@ -237,7 +237,7 @@ void main() {
       r'if \(aimflixThemeAktiv\) \{\s*(?://[^\n]*\n\s*)?'
       r'if \(_hasEverFocusedHomeContent\) \{\s*_initialFocusResolved = true;\s*return;',
     )));
-    expect(vorKopf, contains('if (start.banner.value == null && start.laedt) return;'));
+    expect(vorKopf, isNot(contains('if (start.banner.value == null && start.laedt) return;')));
     expect(fokus, matches(RegExp(r'if \(_aimflixHatKopf\) \{\s*_requestMediaBarFocus\(\);')));
   });
 

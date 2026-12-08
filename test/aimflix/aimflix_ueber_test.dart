@@ -54,17 +54,17 @@ void main() {
       ));
       await tester.pumpAndSettle();
       final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold).first));
-      final repo = aimflix ? aimflixRepoUrl() : upstream;
+      final repo = aimflixRepoUrl();
       expect(find.text(repo), findsOneWidget);
       for (final label in [l10n.settingsJoinDiscord, l10n.settingsPrivacyPolicy]) {
-        expect(find.text(label), aimflix ? findsNothing : findsOneWidget);
+        expect(find.text(label), findsNothing);
       }
-      expect(find.text('Basiert auf Moonfin'), aimflix ? findsOneWidget : findsNothing);
+      expect(find.text('Basiert auf Moonfin'), findsOneWidget);
       for (final (titel, url) in [
         (l10n.sourceCode, repo),
         (l10n.settingsReportAnIssue, '$repo/issues'),
         (l10n.settingsLicenses, '$repo/blob/main/LICENSE'),
-        if (aimflix) ('Basiert auf Moonfin', upstream),
+        ('Basiert auf Moonfin', upstream),
       ]) {
         await tester.tap(find.text(titel));
         await tester.pumpAndSettle();

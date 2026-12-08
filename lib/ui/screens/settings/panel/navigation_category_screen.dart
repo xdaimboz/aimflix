@@ -66,6 +66,13 @@ class _NavigationCategoryScreenState extends State<_NavigationCategoryScreen> {
                   height: size,
                 ),
                 onChanged: _pushPersonalizationSync,
+              )
+            else // aimflix: Ohne Seerr führt OK aus der leeren Kategorie zurück.
+              _TvSettingsListTile(
+                autofocus: true,
+                title: const Text('Hier gibt es nichts einzustellen.'),
+                trailing: const SizedBox.shrink(), // aimflix: Der Hinweis öffnet keine Unterseite.
+                onTap: () => Navigator.of(context).maybePop(),
               ),
           ],
         ),

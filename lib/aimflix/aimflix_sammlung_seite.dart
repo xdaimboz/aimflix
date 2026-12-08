@@ -50,6 +50,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
   Timer? _bildTimer;
   String? _startId;
   String? _fokusId;
+  bool _warLeer = false;
 
   // Das Detailmodell lädt Rasterseiten ohne das optionale Feld ProviderIds.
   // Nur Timelines brauchen die fehlenden IDs, gesammelt je neuer Seite.
@@ -152,14 +153,25 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     return ColoredBox(color: _grund, child: FutureBuilder<List<AggregatedItem>>(
       future: _sortierung,
       builder: (context, snapshot) => LayoutBuilder(
-        builder: (context, platz) => _inhalt(box, snapshot.data, platz),
+        builder: (context, platz) => _inhalt(box, snapshot, platz),
       ),
     ));
   }
 
-  Widget _inhalt(AggregatedItem box, List<AggregatedItem>? sortiert, BoxConstraints platz) {
+  Widget _inhalt(AggregatedItem box, AsyncSnapshot<List<AggregatedItem>> snapshot, BoxConstraints platz) {
     final l10n = AppLocalizations.of(context);
-    final titel = sortiert ?? const <AggregatedItem>[];
+    final titel = snapshot.data ?? const <AggregatedItem>[];
+    final laedt = !snapshot.hasData || (titel.isEmpty &&
+        (!widget.viewModel.actionsSettled || snapshot.connectionState != ConnectionState.done));
+    final leer = !laedt && titel.isEmpty;
+    if (leer && !_warLeer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _warLeer && ModalRoute.isCurrentOf(context) != false) {
+          NavigationLayout.focusNavbar();
+        }
+      });
+    }
+    _warLeer = leer;
     final filme = titel.where((i) => i.type == 'Movie').toList();
     final serien = titel.where((i) => i.type == 'Series').toList();
     final andere = titel.where((i) => i.type != 'Movie' && i.type != 'Series').toList();
@@ -184,7 +196,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     final bildHoehe = platz.maxHeight * .7;
     final leistenUnterkante = leiste + MediaQuery.paddingOf(context).top;
     final teilstand = (box.childCount ?? 0) > titel.length;
-    final anzahl = sortiert == null ? null : [
+    final anzahl = laedt ? null : [
       if (filme.isNotEmpty || (gruppen.isEmpty && !teilstand)) '${filme.length} ${filme.length == 1 ? 'Film' : 'Filme'}',
       if (serien.isNotEmpty) '${serien.length} ${serien.length == 1 ? 'Serie' : 'Serien'}',
       if (andere.isNotEmpty && filme.isEmpty && serien.isEmpty) '${andere.length} Titel',
@@ -215,6 +227,10 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
               ),
             ),
           )),
+          if (laedt || leer)
+            SliverToBoxAdapter(child: Center(child: leer
+                ? const Text('Diese Sammlung ist leer.')
+                : const CircularProgressIndicator())),
           for (final gruppe in gruppen) ...[
             SliverToBoxAdapter(child: Padding(
               padding: EdgeInsets.fromLTRB(rand, 20 * s, rand, 14 * s),

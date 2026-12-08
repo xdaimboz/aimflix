@@ -6,6 +6,9 @@ import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:server_core/server_core.dart';
 
 import '../../../auth/models/login_state.dart';
+// aimflix: Die Profilauswahl ist die oberste Anmeldeseite.
+import '../../../aimflix/aimflix_anmeldung_verlassen.dart';
+import '../../../aimflix/aimflix_config.dart';
 import '../../../auth/models/server.dart';
 import '../../../auth/repositories/auth_repository.dart';
 import '../../../auth/repositories/plex_repository.dart';
@@ -59,7 +62,7 @@ class _ServerScreenState extends State<ServerScreen> {
       await _serverRepo.loadStoredServers();
       final server = _serverRepo.getServer(widget.serverId);
       if (server == null) {
-        if (mounted) context.go(Destinations.serverSelect);
+        if (mounted) context.go(kAimflix ? Destinations.startup : Destinations.serverSelect); // aimflix: festen Server neu ermitteln
         return;
       }
 
@@ -339,7 +342,9 @@ class _ServerScreenState extends State<ServerScreen> {
 
   @override
   Widget build(BuildContext context) => SignInBackScope(
-    onBack: () => context.go(Destinations.serverSelect),
+    onBack: kAimflix // aimflix: Zurück wie auf der Startseite
+        ? () => aimflixAnmeldungVerlassen(context)
+        : () => context.go(Destinations.serverSelect),
     child: _buildContent(context),
   );
 
@@ -418,6 +423,7 @@ class _ServerScreenState extends State<ServerScreen> {
                   onPressed: () =>
                       context.go('${Destinations.login}?serverId=${server.id}'),
                 ),
+                if (!kAimflix) // aimflix: fester Server am TV
                 _pillButton(
                   icon: Icons.home,
                   label: l10n.selectServer,
@@ -490,6 +496,7 @@ class _ServerScreenState extends State<ServerScreen> {
                 onPressed: _signingIn ? null : () => _onUserTap(user),
               ),
             const SizedBox(height: 4),
+            if (!kAimflix) // aimflix: auch im schmalen Layout kein Serverwechsel
             TextButton(
               onPressed: () => context.go(Destinations.serverSelect),
               style: TextButton.styleFrom(
@@ -512,6 +519,7 @@ class _ServerScreenState extends State<ServerScreen> {
     final color = AppColorScheme.onSurface.withValues(alpha: 0.65);
     return Row(
       children: [
+        if (!aimflixThemeAktiv) // aimflix: Der Hintergrund zeigt das Logo.
         Image.asset('assets/images/logo_and_text.png', height: logoHeight),
         const SizedBox(width: 16),
         Expanded(

@@ -28,6 +28,7 @@ class MediaBarViewModel extends ChangeNotifier {
   final _galleryDetailInFlight = <String>{};
   final _ratingsInFlight = <String>{};
   bool _isLoading = false;
+  bool _disposed = false; // aimflix: Laufende Abrufe können den Nutzerwechsel überdauern.
   bool _reloadAfterLoad = false;
   int _loadGeneration = 0;
 
@@ -187,8 +188,15 @@ class MediaBarViewModel extends ChangeNotifier {
     }
   }
 
+  // aimflix: Auch nachgeladene Bewertungen und Detaildaten können verspätet eintreffen.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true; // aimflix: Keine Ergebnisse mehr für den alten Nutzer ausliefern.
     _prefs.removeListener(_onPrefsChanged);
     _sync?.removeListener(_onPluginChanged);
     super.dispose();
@@ -199,6 +207,7 @@ class MediaBarViewModel extends ChangeNotifier {
     bool preserveCurrent = true,
     bool force = false,
   }) async {
+    if (_disposed) return; // aimflix: Auch einen vorgemerkten zweiten Abruf verwerfen.
     if (_state is! MediaBarLoading && !force) return;
     if (_isLoading) {
       // A forced load asks for different titles than the one running, so it
@@ -224,6 +233,7 @@ class MediaBarViewModel extends ChangeNotifier {
 
     try {
       final nextState = await _repository.loadItems();
+      if (_disposed) return; // aimflix: Keine Folgeabrufe für die alte Sitzung starten.
       if (loadGeneration != _loadGeneration || _reloadAfterLoad) return;
 
       if (nextState is MediaBarError &&

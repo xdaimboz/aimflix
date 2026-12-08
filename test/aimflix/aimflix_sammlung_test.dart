@@ -40,7 +40,9 @@ class _Bilder extends Fake implements ImageApi {
 }
 
 class _Modell extends Fake implements ItemDetailViewModel {
-  _Modell(this.item, this.collectionItems);
+  _Modell(this.item, this.collectionItems, {this.actionsSettled = true});
+  @override
+  final bool actionsSettled;
   @override
   final AggregatedItem item;
   @override
@@ -70,7 +72,7 @@ void main() {
     ThemeRegistry.removeStoreTheme('aimflix');
   });
 
-  Future<void> zeigen(WidgetTester tester, _Modell modell) async {
+  Future<void> zeigen(WidgetTester tester, _Modell modell, {bool wartet = false}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1920, 1080);
     addTearDown(tester.view.reset);
@@ -88,8 +90,34 @@ void main() {
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
     ));
-    await tester.pumpAndSettle();
+    if (wartet) {
+      await tester.pump();
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
+
+  testWidgets('Die leere Sammlung gibt den Fokus an die Leiste', (tester) async {
+    var aufrufe = 0;
+    NavigationLayout.focusNavbarNotifier.value = () { aufrufe++; };
+    addTearDown(() => NavigationLayout.focusNavbarNotifier.value = null);
+    await zeigen(tester, _Modell(_item('Sammlung', 'BoxSet', {}), []));
+    expect(find.text('Diese Sammlung ist leer.'), findsOneWidget);
+    expect(aufrufe, 1);
+  });
+
+  testWidgets('Vor der ersten Sammlungsantwort bleiben Anzahl, Leerhinweis und Leistenfokus aus', (tester) async {
+    var aufrufe = 0;
+    NavigationLayout.focusNavbarNotifier.value = () { aufrufe++; };
+    addTearDown(() => NavigationLayout.focusNavbarNotifier.value = null);
+    await zeigen(tester, _Modell(_item('Sammlung', 'BoxSet', {}), [], actionsSettled: false),
+        wartet: true);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('0 Filme'), findsNothing);
+    expect(find.text('Diese Sammlung ist leer.'), findsNothing);
+    expect(aufrufe, 0);
+  });
 
   testWidgets('Marvel zeigt Logo, Filmzahl und Plakate in Handlungsreihenfolge', (tester) async {
     final box = _item('Marvel Cinematic Universe', 'BoxSet', {
@@ -132,7 +160,8 @@ void main() {
     addTearDown(() => GetIt.instance.unregister<MediaServerClientFactory>());
 
     final box = _item('Marvel Cinematic Universe', 'BoxSet', {});
-    await zeigen(tester, _Modell(box, [_item('Film', 'Movie', {})]));
+    await zeigen(tester, _Modell(box, [_item('Film', 'Movie', {})]), wartet: true);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text(box.name), findsOneWidget);
     expect(find.text('0 Filme'), findsNothing);
     expect(find.text('1 Film'), findsNothing);

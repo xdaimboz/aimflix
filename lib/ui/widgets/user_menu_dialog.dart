@@ -261,8 +261,9 @@ class _AccountDialogState extends State<_AccountDialog> {
     }
 
     if (!mounted) return;
+    final router = GoRouter.of(context); // aimflix: Ziel vor dem Schließen des Dialogs sichern.
     Navigator.of(context).pop();
-    context.go(Destinations.serverSelect);
+    router.go(kAimflix ? Destinations.startup : Destinations.serverSelect); // aimflix: fester Server
   }
 
   void _addUser() {
@@ -273,13 +274,13 @@ class _AccountDialogState extends State<_AccountDialog> {
       router.go('${Destinations.server}?serverId=$activeServer');
       return;
     }
-    router.go(Destinations.serverSelect);
+    router.go(kAimflix ? Destinations.startup : Destinations.serverSelect); // aimflix: ohne aktiven Server neu starten
   }
 
   void _changeServer() {
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
-    router.go(Destinations.serverSelect);
+    router.go(kAimflix ? Destinations.startup : Destinations.serverSelect); // aimflix: kein Serverwechsel
   }
 
   _StoredAccount? get _activeAccount => _accounts.where(_isActive).firstOrNull;

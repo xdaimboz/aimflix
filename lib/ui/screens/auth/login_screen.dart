@@ -12,6 +12,9 @@ import 'package:server_core/server_core.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../l10n/app_localizations.dart';
+// aimflix: Anmeldung am festen Server verlassen.
+import '../../../aimflix/aimflix_anmeldung_verlassen.dart';
+import '../../../aimflix/aimflix_config.dart';
 import '../../util/error_message.dart';
 import '../../../auth/models/login_state.dart';
 import '../../../auth/models/server.dart';
@@ -331,7 +334,7 @@ class _LoginScreenState extends State<LoginScreen> {
     await _serverRepo.loadStoredServers();
     final stored = _serverRepo.getServer(widget.serverId);
     if (stored == null) {
-      if (mounted) context.go(Destinations.serverSelect);
+      if (mounted) context.go(kAimflix ? Destinations.startup : Destinations.serverSelect); // aimflix: festen Server neu ermitteln
       return;
     }
     final server = await _serverRepo.withCheckedType(stored);
@@ -358,6 +361,10 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       if (supportsQC) {
         _startQuickConnect(isInitial: true);
+        // aimflix: Der erste aktive Reiter ist mit der Fernbedienung sofort erreichbar.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _showQuickConnect) _qcBtnFocus.requestFocus();
+        });
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
@@ -626,6 +633,11 @@ class _LoginScreenState extends State<LoginScreen> {
   void _navigateBack() {
     final server = _server;
     if (server == null || widget.backToServerList) {
+      // aimflix: Ohne Profile würde die Profilauswahl sofort wieder hierher führen.
+      if (kAimflix) {
+        unawaited(aimflixAnmeldungVerlassen(context));
+        return;
+      }
       context.go(Destinations.serverSelect);
       return;
     }

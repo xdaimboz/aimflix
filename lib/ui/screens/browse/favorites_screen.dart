@@ -65,6 +65,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
   String? _backdropUrl;
   int _selectedTab = 0;
   final _tabsFocusNode = FocusNode(debugLabel: 'favorites_tabs');
+  final _retryFocusNode = FocusNode(debugLabel: 'favorites_retry'); // aimflix: Fokusziel bei Ladefehlern
 
   /// D-pad focus navigation applies on TV and desktop. Mobile is touch.
   bool get _usesDpad =>
@@ -99,6 +100,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
     _prefs.removeListener(_onChanged);
     _vm.dispose();
     _tabsFocusNode.dispose();
+    _retryFocusNode.dispose(); // aimflix: gehört der Favoritenseite
     disposeGridFocusNodes();
     super.dispose();
   }
@@ -391,8 +393,13 @@ class _FavoritesScreenState extends State<FavoritesScreen>
 
   @override
   Widget build(BuildContext context) => RequestInitialFocus(
-    targetNode:
-        _vm.viewStyle == FavoritesViewStyle.home ? _tabsFocusNode : null,
+    key: ValueKey(_vm.state == FavoritesState.error), // aimflix: Beim Fehler den Startfokus neu anfordern.
+    targetNode: switch (_vm.state) { // aimflix: Beim Laden auf die Reiter warten, beim Fehler auf den Knopf.
+      FavoritesState.error => _retryFocusNode,
+      FavoritesState.loading when _vm.viewStyle == FavoritesViewStyle.home => _tabsFocusNode,
+      FavoritesState.ready when _vm.viewStyle == FavoritesViewStyle.home && _visibleTypes().isNotEmpty => _tabsFocusNode,
+      _ => null,
+    },
     child: QuickReturnWrapper(
       scrollController: _scrollController,
       // cleanupGridFocusNodes disposes node 0 once the list empties, and the
@@ -466,6 +473,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
             ),
             const SizedBox(height: 16),
             ElevatedButton(
+              focusNode: _retryFocusNode, // aimflix: Nach einem Fehler direkt erneut versuchen.
               onPressed: _vm.load,
               child: Text(AppLocalizations.of(context).retry),
             ),

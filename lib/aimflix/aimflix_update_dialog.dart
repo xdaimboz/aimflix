@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../data/services/app_update_service.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/navigation/app_router.dart' show appRouter;
+import '../ui/widgets/overlay_sheet.dart' show OverlaySheetController;
 import 'aimflix_installer.dart';
 
 class AimflixUpdateWaechter extends StatefulWidget {
@@ -24,10 +25,14 @@ class _WaechterState extends State<AimflixUpdateWaechter> {
   late final _router = widget.router ?? appRouter;
   DesktopUpdateInfo? _angebot;
   Route<dynamic>? _verdecktDurch;
+  bool _beobachtet = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.checkForUpdate == null && !GetIt.instance.isRegistered<AppUpdateService>()) return;
+    unawaited(AimflixInstaller().aufraeumen());
+    _beobachtet = true;
     _router.routerDelegate.addListener(_nachFramePruefen);
     unawaited(_pruefen());
   }
@@ -47,7 +52,7 @@ class _WaechterState extends State<AimflixUpdateWaechter> {
 
   void _nachFramePruefen() {
     if (_angebot == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    void pruefen(Duration _) {
       if (!mounted) return;
       final angebot = _angebot;
       final delegate = _router.routerDelegate;
@@ -57,6 +62,11 @@ class _WaechterState extends State<AimflixUpdateWaechter> {
           nav == null ||
           matches.isEmpty ||
           matches.last.matchedLocation != '/home') {
+        return;
+      }
+      if (OverlaySheetController.hasOpenSheet) {
+        // Beim nächsten Frame (spätestens beim Schließen des Sheets) erneut prüfen.
+        WidgetsBinding.instance.addPostFrameCallback(pruefen);
         return;
       }
 
@@ -80,13 +90,14 @@ class _WaechterState extends State<AimflixUpdateWaechter> {
       }
       _angebot = null;
       unawaited(zeigeAimflixUpdateDialog(nav.context, angebot));
-    });
+    }
+    WidgetsBinding.instance.addPostFrameCallback(pruefen);
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
   void dispose() {
-    _router.routerDelegate.removeListener(_nachFramePruefen);
+    if (_beobachtet) _router.routerDelegate.removeListener(_nachFramePruefen);
     super.dispose();
   }
 
@@ -115,12 +126,10 @@ Future<void> zeigeAimflixUpdateDialog(
   BuildContext context,
   DesktopUpdateInfo info, {
   AimflixInstaller? installer,
-}) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (_) =>
-      _UpdateDialog(info: info, installer: installer ?? AimflixInstaller()),
-);
+}) {
+  final dialog = _UpdateDialog(info: info, installer: installer ?? AimflixInstaller());
+  return showDialog<void>(context: context, barrierDismissible: false, builder: (_) => dialog);
+}
 
 class _UpdateDialog extends StatefulWidget {
   const _UpdateDialog({required this.info, required this.installer});
@@ -136,27 +145,43 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   String _text =
       'Jetzt aktualisieren? Deine Anmeldung und Einstellungen bleiben erhalten. aimflix schließt sich dabei, öffne es danach einfach wieder.';
   bool _laedt = false;
+  bool _wartetAufAndroid = false;
+  bool _abbruchGewuenscht = false;
   double? _fortschritt;
   final _jetzt = FocusNode(debugLabel: 'aimflix_update_jetzt');
   final _spaeter = FocusNode(debugLabel: 'aimflix_update_spaeter');
+  final _abbrechen = FocusNode(debugLabel: 'aimflix_update_abbrechen');
 
   @override
   void initState() {
     super.initState();
     // Auf der Startseite holt Moonfins Fokusverwaltung den Fokus nach dem
     // Öffnen zurück ins Banner; deshalb nach dem Aufbau und kurz danach erneut.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _fokussieren());
-    Future<void>.delayed(const Duration(milliseconds: 400), _fokussieren);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _fokussieren();
+      if (GetIt.instance.isRegistered<AppUpdateService>()) {
+        unawaited(GetIt.instance<AppUpdateService>().angebotAngezeigt(widget.info.version)
+            .catchError((Object e) {
+          debugPrint('aimflix-update: Versionshinweis nicht gespeichert ($e)');
+        }));
+      }
+    });
+    _fokusTimer = Timer(const Duration(milliseconds: 400), _fokussieren);
   }
 
+  Timer? _fokusTimer;
+
   void _fokussieren() {
-    if (mounted && !_laedt && !_jetzt.hasFocus) _jetzt.requestFocus();
+    if (mounted && !_laedt && !_jetzt.hasFocus && !_spaeter.hasFocus) _jetzt.requestFocus();
   }
 
   @override
   void dispose() {
+    _fokusTimer?.cancel();
     _jetzt.dispose();
     _spaeter.dispose();
+    _abbrechen.dispose();
     super.dispose();
   }
 
@@ -165,29 +190,42 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     setState(() {
       _laedt = true;
       _fortschritt = null;
+      _text = 'Lade Update …';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _laedt && !_wartetAufAndroid) _abbrechen.requestFocus();
     });
     final ergebnis = await widget.installer.aktualisieren(
       widget.info,
       fortschritt: (wert) {
         if (mounted) setState(() => _fortschritt = wert);
       },
+      installationBeginnt: () {
+        if (!mounted) return;
+        setState(() {
+          _wartetAufAndroid = true;
+          _text = 'Warte auf Android …';
+        });
+      },
     );
     if (!mounted) return;
-    switch (ergebnis) {
-      case AimflixInstallErgebnis.gestartet:
-      case AimflixInstallErgebnis.abgebrochen:
-        Navigator.pop(context);
-      case AimflixInstallErgebnis.berechtigungFehlt:
-        setState(() {
-          _laedt = false;
-          _text = 'Bitte erlaube aimflix in den Einstellungen ‚Unbekannte Apps installieren‘ und drücke dann erneut auf Jetzt aktualisieren.';
-        });
-      case AimflixInstallErgebnis.downloadFehler:
-        setState(() {
-          _laedt = false;
-          _text = 'Update fehlgeschlagen. Bitte später erneut versuchen.';
-        });
+    if (_abbruchGewuenscht || ergebnis == AimflixInstallErgebnis.gestartet) {
+      Navigator.pop(context);
+      return;
     }
+    setState(() {
+      _laedt = false;
+      _wartetAufAndroid = false;
+      _text = switch (ergebnis) {
+        AimflixInstallErgebnis.berechtigungFehlt => 'Erlaube aimflix „Unbekannte Apps installieren“ und versuch es erneut.',
+        AimflixInstallErgebnis.installationFehler => 'Android hat das Update nicht installiert.',
+        AimflixInstallErgebnis.abgebrochen => 'Update abgebrochen.',
+        _ => 'Download fehlgeschlagen – versuch es später noch einmal.',
+      };
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_laedt) _jetzt.requestFocus();
+    });
   }
 
   ButtonStyle _stil(Color farbe) =>
@@ -246,32 +284,43 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _laedt ? 'Lade Update …' : _text,
+                _text,
                 style: const TextStyle(color: Colors.white),
               ),
-              if (_laedt) ...[
+              if (_laedt && !_wartetAufAndroid) ...[
                 const SizedBox(height: 12),
                 LinearProgressIndicator(value: _fortschritt, color: _rot),
               ],
             ],
           ),
-          actions: _laedt
-              ? null
-              : [
-                  FilledButton(
-                    autofocus: true,
-                    focusNode: _jetzt,
-                    style: _stil(_rot),
-                    onPressed: _aktualisieren,
-                    child: const Text('Jetzt aktualisieren'),
-                  ),
-                  FilledButton(
-                    focusNode: _spaeter,
-                    style: _stil(const Color(0xFF303030)),
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Später'),
-                  ),
-                ],
+          actions: [
+            if (_laedt && !_wartetAufAndroid)
+              FilledButton(
+                focusNode: _abbrechen,
+                style: _stil(const Color(0xFF303030)),
+                onPressed: () {
+                  if (_wartetAufAndroid || _abbruchGewuenscht) return;
+                  _abbruchGewuenscht = true;
+                  widget.installer.abbrechen();
+                },
+                child: const Text('Abbrechen'),
+              ),
+            if (!_laedt) ...[
+              FilledButton(
+                autofocus: true,
+                focusNode: _jetzt,
+                style: _stil(_rot),
+                onPressed: _aktualisieren,
+                child: const Text('Jetzt aktualisieren'),
+              ),
+              FilledButton(
+                focusNode: _spaeter,
+                style: _stil(const Color(0xFF303030)),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Später'),
+              ),
+            ],
+          ],
         ),
       ),
     ),

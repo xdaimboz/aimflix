@@ -16,6 +16,7 @@ import 'package:playback_core/playback_core.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'aimflix/aimflix_config.dart'; // aimflix
+import 'aimflix/aimflix_sitzung.dart'; // aimflix: Anmeldung nach längerer Pause prüfen.
 import 'aimflix/aimflix_update_dialog.dart'; // aimflix: Update-Angebot auf der Startseite
 import 'auth/repositories/session_repository.dart';
 import 'data/models/achievement_models.dart';
@@ -288,7 +289,7 @@ class _MoonfinAppState extends State<MoonfinApp> {
                   initialEntries: [
                     OverlayEntry(
                       builder: (context) {
-                        AppThemeScope.of(context); // aimflix: Banner bei einem Themewechsel neu wählen.
+                        AppThemeScope.of(context); // aimflix: Die Shell berücksichtigt auch das Glas-Theme.
                         final Widget shell = Column(
                           children: [
                             Expanded(
@@ -298,7 +299,7 @@ class _MoonfinAppState extends State<MoonfinApp> {
                                     child: child ?? const SizedBox.shrink(),
                                   ),
                                   // aimflix: Auf der Startseite den APK-Dialog anstelle von Moonfins Banner zeigen.
-                                  if (aimflixThemeAktiv)
+                                  if (kAimflix)
                                     const Align(
                                       alignment: Alignment.topCenter,
                                       child: Column(
@@ -1158,6 +1159,7 @@ class _ConnectivityListener extends ConsumerStatefulWidget {
 
 class _ConnectivityListenerState extends ConsumerState<_ConnectivityListener>
     with WidgetsBindingObserver {
+  final _aimflixSitzung = AimflixSitzungspruefung(); // aimflix: Hintergrundzeit je App-Instanz
   bool? _wasOnline;
   bool? _wasServerReachable;
   StreamSubscription<SyncPlayUiEvent>? _syncPlayEventsSub;
@@ -1233,6 +1235,10 @@ class _ConnectivityListenerState extends ConsumerState<_ConnectivityListener>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final coordinator = ref.read(syncPlayRuntimeCoordinatorProvider);
+    // aimflix: Die Tokenprüfung läuft auch auf dem TV mit offenem Websocket.
+    if (kAimflix) {
+      unawaited(_aimflixSitzung.beiZustand(state, () => appRouter.go(Destinations.startup)));
+    }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       coordinator.appDidEnterBackground();

@@ -33,6 +33,7 @@ class DesktopUpdateCheckResult {
 }
 
 class DesktopUpdateInfo {
+  final String? digest; // aimflix: SHA-256 des ausgewählten Release-Anhangs.
   final String version;
 
   /// Direct download link for the matching release asset, or the releases page
@@ -41,6 +42,7 @@ class DesktopUpdateInfo {
   final String releaseNotesUrl;
 
   const DesktopUpdateInfo({
+    this.digest, // aimflix: Bei älteren Releases fehlt die Prüfsumme.
     required this.version,
     required this.downloadUri,
     required this.releaseNotesUrl,
@@ -141,7 +143,7 @@ class AppUpdateService {
       }
     }
 
-    await _store.setInt(_lastCheckMsKey, now.millisecondsSinceEpoch);
+    if (!kAimflix) await _store.setInt(_lastCheckMsKey, now.millisecondsSinceEpoch); // aimflix: Erst gültige Antworten zählen.
 
     // aimflix: Release-Auswertung auch auf Testrechnern ohne Updatekanal prüfen.
     return checkLatestRelease(suppressIfAlreadyNotified: suppressIfAlreadyNotified);
@@ -156,6 +158,7 @@ class AppUpdateService {
       );
     }
 
+    if (kAimflix) await _store.setInt(_lastCheckMsKey, DateTime.now().millisecondsSinceEpoch); // aimflix: Gültiges Release erhalten.
     final currentVersion = await _currentAppVersion();
     if (!_isNewerVersion(release.version, currentVersion)) {
       return const DesktopUpdateCheckResult(
@@ -171,12 +174,13 @@ class AppUpdateService {
       );
     }
 
-    await _store.setString(_lastNotifiedVersionKey, release.version);
+    if (!kAimflix) await _store.setString(_lastNotifiedVersionKey, release.version); // aimflix: Erst beim Anzeigen merken.
 
     final asset = _selectAsset(release.assets);
     return DesktopUpdateCheckResult(
       status: DesktopUpdateCheckStatus.updateAvailable,
       update: DesktopUpdateInfo(
+        digest: asset?.digest, // aimflix: Zum Installer durchreichen.
         version: release.version,
         downloadUri: asset != null
             ? Uri.parse(asset.downloadUrl)
@@ -184,6 +188,11 @@ class AppUpdateService {
         releaseNotesUrl: release.releaseNotesUrl,
       ),
     );
+  }
+
+  // aimflix: Der Dialog wurde tatsächlich geöffnet.
+  Future<void> angebotAngezeigt(String version) async {
+    if (kAimflix) await _store.setString(_lastNotifiedVersionKey, version);
   }
 
   /// Whether a store installed this copy. Only the Android APK channel can end
@@ -227,11 +236,12 @@ class AppUpdateService {
 
       final response = await request.close().timeout(const Duration(seconds: 10));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        await response.drain<void>();
+        if (!kAimflix) await response.drain<void>(); // aimflix: Fehlerantwort im finally schließen.
         return null;
       }
 
-      final body = await response.transform(utf8.decoder).join();
+      final lesen = response.transform(utf8.decoder).join(); // aimflix: Auch einen hängenden Antworttext begrenzen.
+      final body = kAimflix ? await lesen.timeout(const Duration(seconds: 10)) : await lesen;
       final decoded = jsonDecode(body);
       if (decoded is! Map<String, dynamic>) {
         return null;
@@ -261,7 +271,8 @@ class AppUpdateService {
           }
           // aimflix: Genau den benannten Anhang von freigegebenen Hosts übernehmen.
           if (kAimflix && !aimflixUpdateAssetErlaubt(name, downloadUrl)) continue;
-          assets.add(_ReleaseAsset(name: name, downloadUrl: downloadUrl));
+          assets.add(_ReleaseAsset(name: name, downloadUrl: downloadUrl,
+              digest: kAimflix ? asset['digest']?.toString() : null)); // aimflix: GitHubs Prüfsumme übernehmen.
         }
       }
 
@@ -397,5 +408,6 @@ class _ReleaseAsset {
   final String name;
   final String downloadUrl;
 
-  const _ReleaseAsset({required this.name, required this.downloadUrl});
+  final String? digest; // aimflix: Optionale SHA-256-Prüfsumme.
+  const _ReleaseAsset({required this.name, required this.downloadUrl, this.digest}); // aimflix: Prüfsumme zum Anhang.
 }

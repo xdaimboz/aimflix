@@ -840,6 +840,7 @@ class _ContentRowsState extends State<_ContentRows>
   final _mediaBarFocusNode = FocusNode(debugLabel: 'home_media_bar_focus');
   // aimflix: Moonfins Banner-Fokus umfasst alle Knöpfe und Kacheln des Kopfes.
   final _aimflixAbspielenFokus = FocusNode(debugLabel: 'home_aimflix_abspielen');
+  final _aimflixNeuLadenFokus = FocusNode(debugLabel: 'home_aimflix_neu_laden'); // aimflix: Rückweg aus der Leiste
   FocusNode? _aimflixRuecksprung;
   double _aimflixKopfHoehe = 0;
   bool get _aimflixHatKopf =>
@@ -1577,6 +1578,7 @@ class _ContentRowsState extends State<_ContentRows>
     _mediaBarFocusNode.dispose();
     // aimflix: Home verwaltet den externen Fokus des Abspielknopfs.
     _aimflixAbspielenFokus.dispose();
+    _aimflixNeuLadenFokus.dispose(); // aimflix: gehört der Home-Route
     _activeFocusedRowNotifier.removeListener(_updateOffsets);
     widget.viewModel.removeListener(_onViewModelChanged);
     widget.mediaBarViewModel.removeListener(_onMediaBarStateChanged);
@@ -2515,8 +2517,10 @@ class _ContentRowsState extends State<_ContentRows>
   }
 
   bool _isMediaBarIncluded() {
-    // aimflix: Listenplatz null beginnt unabhängig vom Moonfin-Bannermodus am oberen Rand.
-    if (aimflixThemeAktiv) return true;
+    // aimflix: Reihen behalten ihren Listenplatz, auch wenn Featured leer zurückkommt.
+    if (aimflixThemeAktiv) {
+      return _aimflixHatKopf || widget.viewModel.aimflixStart.laedt || widget.viewModel.rows.isNotEmpty;
+    }
     if (!_isMediaBarEnabledByMode()) {
       return false;
     }
@@ -2974,6 +2978,11 @@ class _ContentRowsState extends State<_ContentRows>
     if (!_mayRestoreHomeFocus()) return;
     // aimflix: Ohne Kopf führt Runter aus der Leiste direkt zum ersten Inhalt.
     if (aimflixThemeAktiv && !_aimflixHatKopf) {
+      // aimflix: Auch nach einem Besuch der Leiste muss OK den Ladevorgang erreichen.
+      if (_aimflixNeuLadenFokus.context != null) {
+        _aimflixNeuLadenFokus.requestFocus();
+        return;
+      }
       unawaited(_focusAdjacentRowItem(widget.viewModel.rows, -1, 1));
       return;
     }
@@ -3758,8 +3767,7 @@ class _ContentRowsState extends State<_ContentRows>
         _initialFocusResolved = true;
         return;
       }
-      final start = widget.viewModel.aimflixStart;
-      if (start.banner.value == null && start.laedt) return;
+      // aimflix: Bereits bedienbare Reihen müssen nicht auf Featured warten.
       if (_aimflixHatKopf) {
         _requestMediaBarFocus();
         return;
@@ -5054,9 +5062,14 @@ class _ContentRowsState extends State<_ContentRows>
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () =>
-                  widget.viewModel.refresh(preserveExisting: false),
-              child: Text(l10n.retryHomeRows),
+              autofocus: true, // aimflix: auch ohne Reihen mit OK neu laden
+              focusNode: aimflixThemeAktiv ? _aimflixNeuLadenFokus : null, // aimflix: aus der Leiste erreichbar
+              onPressed: () {
+                // aimflix: Nur hier ist der Kopf leer. Seinen letzten Ladeerfolg verwerfen.
+                if (aimflixThemeAktiv) widget.viewModel.aimflixStart.wechsleSitzung(null);
+                widget.viewModel.refresh(preserveExisting: false);
+              },
+              child: Text(aimflixThemeAktiv ? 'Erneut laden' : l10n.retryHomeRows), // aimflix: kurzer TV-Text
             ),
           ],
         ),

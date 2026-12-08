@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart' show Mock, when, verify;
+import 'package:moonfin/aimflix/aimflix_reihen_lader.dart';
+import 'package:moonfin/data/models/media_bar_state.dart';
+import 'package:moonfin/data/services/theme_music_service.dart';
+import 'package:moonfin/data/viewmodels/media_bar_view_model.dart';
+import 'package:moonfin/preference/preference_constants.dart';
+import 'package:moonfin/ui/screens/home/home_screen.dart';
+import 'package:moonfin/ui/screens/home/home_view_model.dart';
+import 'package:moonfin/ui/screensaver/screensaver_controller.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:moonfin/aimflix/aimflix_theme.dart';
 import 'package:moonfin/auth/models/user.dart';
@@ -12,6 +22,7 @@ import 'package:moonfin/auth/repositories/session_repository.dart';
 import 'package:moonfin/auth/repositories/user_repository.dart';
 import 'package:moonfin/data/models/aggregated_library.dart';
 import 'package:moonfin/data/repositories/mdblist_repository.dart';
+import 'package:moonfin/data/repositories/tmdb_repository.dart';
 import 'package:moonfin/data/repositories/user_views_repository.dart';
 import 'package:moonfin/data/services/background_service.dart';
 import 'package:moonfin/data/services/media_server_client_factory.dart';
@@ -23,7 +34,9 @@ import 'package:moonfin/ui/navigation/app_router.dart';
 import 'package:moonfin/ui/navigation/destinations.dart';
 import 'package:moonfin/ui/screens/browse/favorites_screen.dart';
 import 'package:moonfin/ui/screens/browse/library_browse_screen.dart';
+import 'package:moonfin/ui/screens/detail/item_detail_screen.dart';
 import 'package:moonfin/ui/widgets/navigation_layout.dart';
+import 'package:moonfin/ui/widgets/sliding_pill_tabs.dart';
 import 'package:moonfin/ui/widgets/top_toolbar.dart';
 import 'package:moonfin/ui/widgets/user_avatar_image.dart';
 import 'package:moonfin/util/game_library.dart';
@@ -104,25 +117,39 @@ class _ClientFactory extends Fake implements MediaServerClientFactory {
 }
 
 class _Items extends Fake implements server.ItemsApi {
+  final Completer<Map<String, dynamic>>? antwort;
+  _Items([this.antwort]);
+
   @override
   Future<Map<String, dynamic>> getItem(
     String itemId, {
     String? mediaSourceId,
     String? fields,
-  }) async => {'Name': 'Serien', 'CollectionType': 'tvshows'};
+  }) async {
+    if (itemId == 'film' && antwort != null) return antwort!.future;
+    return {'Name': 'Serien', 'CollectionType': 'tvshows'};
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #getItems) {
+      final typen = invocation.namedArguments[#includeItemTypes] as List<String>?;
+      if (invocation.namedArguments[#isFavorite] == true && antwort != null &&
+          (typen == null || typen.contains('Movie'))) return antwort!.future;
       return Future.value(<String, dynamic>{'Items': [], 'TotalRecordCount': 0});
     }
     return super.noSuchMethod(invocation);
   }
 }
 
+class _Bilder extends Fake implements server.ImageApi {}
+
 class _Client extends Fake implements server.MediaServerClient {
+  _Client([server.ItemsApi? api]) : itemsApi = api ?? _Items();
   @override
-  final server.ItemsApi itemsApi = _Items();
+  final server.ItemsApi itemsApi;
+  @override
+  final server.ImageApi imageApi = _Bilder();
   @override
   String get baseUrl => 'http://test.invalid';
   @override
@@ -133,12 +160,19 @@ class _Client extends Fake implements server.MediaServerClient {
 
 class _Background extends Fake implements BackgroundService {
   @override
+  void clearBackgrounds() {}
+  @override
   String? get currentUrl => null;
   @override
   Stream<String?> get backgroundStream => const Stream.empty();
 }
 
 class _Ratings extends Fake implements MdbListRepository {}
+class _Tmdb extends Fake implements TmdbRepository {}
+class _Startseite extends Mock implements HomeViewModel {}
+class _Medienleiste extends Mock implements MediaBarViewModel {}
+class _Musik extends Mock implements ThemeMusicService {}
+class _Bildschirmschoner extends Mock implements ScreensaverController {}
 
 Future<GoRouter> _pump(
   WidgetTester tester, {
@@ -146,6 +180,7 @@ Future<GoRouter> _pump(
   String location = '/',
   List<GoRoute> routes = const [],
   double width = 1600,
+  bool warten = true,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 900);
@@ -168,7 +203,7 @@ Future<GoRouter> _pump(
       supportedLocales: AppLocalizations.supportedLocales,
     ),
   );
-  await tester.pumpAndSettle();
+  if (warten) await tester.pumpAndSettle();
   return router;
 }
 
@@ -222,6 +257,51 @@ void main() {
           closeTo(math.min(breite / 1920, hoehe / 1080) * 64, 0.5), reason: '$links');
     });
   }
+
+  testWidgets('Leere Startseite fokussiert Erneut laden und verwirft die Ladedrossel', (tester) async {
+    final vm = _Startseite();
+    final kopf = AimflixStartSpeicher((_) {}, () {});
+    addTearDown(kopf.dispose);
+    final medien = _Medienleiste();
+    when(() => vm.aimflixStart).thenReturn(kopf);
+    when(() => vm.isLoading).thenReturn(false);
+    when(() => vm.rows).thenReturn(const []);
+    when(() => vm.mediaBarViewModel).thenReturn(medien);
+    when(() => vm.load(preserveExisting: false)).thenAnswer((_) async {});
+    when(() => vm.refresh(preserveExisting: false)).thenAnswer((_) async {});
+    when(() => medien.state).thenReturn(const MediaBarDisabled());
+    final musik = _Musik();
+    when(() => musik.fadeOutAndStop()).thenAnswer((_) async {});
+    GetIt.instance
+      ..registerSingleton<HomeViewModel>(vm)
+      ..registerSingleton<ThemeMusicService>(musik)
+      ..registerSingleton<PlaybackArbiter>(PlaybackArbiter())
+      ..registerSingleton<ScreensaverController>(_Bildschirmschoner())
+      ..registerSingleton<BackgroundService>(_Background());
+    await GetIt.instance<UserPreferences>().set(UserPreferences.navbarPosition, NavbarPosition.top);
+    await _pump(tester, location: Destinations.home, routes: [
+      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
+    ]);
+    final knopf = find.text('Erneut laden');
+    expect(Focus.of(tester.element(knopf)).hasFocus, isTrue);
+
+    var abrufe = 0;
+    Future<void> ladeKopf() => kopf.laden(
+      nochAktuell: () => true,
+      ladeBanner: () async { abrufe++; return null; },
+      ladeReihen: () async => const AimflixStartDaten(reihen: [], kacheln: []),
+    );
+    kopf.wechsleSitzung('server|user|');
+    await ladeKopf();
+    await ladeKopf();
+    expect(abrufe, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    verify(() => vm.refresh(preserveExisting: false)).called(1);
+    kopf.wechsleSitzung('server|user|');
+    await ladeKopf();
+    expect(abrufe, 2);
+  });
 
   testWidgets('LG-Reihenfolge von der Wortmarke bis zur Uhr', (tester) async {
     await _pump(tester);
@@ -484,6 +564,66 @@ void main() {
     await _pump(tester);
     expect(find.byKey(const ValueKey('toolbar_shuffle')), findsOneWidget);
     expect(find.text('Startseite'), findsNothing);
+  });
+
+  for (final detail in [false, true]) {
+    testWidgets('${detail ? "Detailseite" : "Favoriten"} fokussiert nach Ladefehler den Wiederholen-Knopf', (tester) async {
+      ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+      final prefs = GetIt.instance<UserPreferences>();
+      await prefs.set(UserPreferences.navbarPosition, NavbarPosition.top);
+      await prefs.set(UserPreferences.favoritesViewStyle, FavoritesViewStyle.library);
+      final antwort = Completer<Map<String, dynamic>>();
+      GetIt.instance
+        ..registerSingleton<server.MediaServerClient>(_Client(_Items(antwort)))
+        ..registerSingleton<BackgroundService>(_Background())
+        ..registerSingleton<MdbListRepository>(_Ratings())
+        ..registerSingleton<TmdbRepository>(_Tmdb())
+        ..registerSingleton<ThemeMusicService>(_Musik());
+      await _pump(tester, location: '/test', warten: false, routes: [
+        GoRoute(path: '/test', builder: (_, _) => detail
+            ? const ItemDetailScreen(itemId: 'film') : const FavoritesScreen()),
+      ]);
+      await tester.pump(const Duration(milliseconds: 300));
+      final seite = find.byType(detail ? ItemDetailScreen : FavoritesScreen);
+      final label = find.text(AppLocalizations.of(tester.element(seite)).retry);
+      expect(label, findsNothing);
+      antwort.completeError(StateError('Server nicht erreichbar'));
+      await tester.pumpAndSettle();
+      expect(label, findsOneWidget);
+      final knopf = tester.widget<ButtonStyleButton>(find.ancestor(
+        of: label, matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      ));
+      expect(knopf.focusNode!.hasPrimaryFocus, isTrue);
+    });
+  }
+
+  testWidgets('Favoriten im Home-Stil warten beim Laden auf den ersten sichtbaren Reiter', (tester) async {
+    ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+    await GetIt.instance<UserPreferences>().set(UserPreferences.favoritesViewStyle, FavoritesViewStyle.home);
+    final antwort = Completer<Map<String, dynamic>>();
+    GetIt.instance
+      ..registerSingleton<server.MediaServerClient>(_Client(_Items(antwort)))
+      ..registerSingleton<BackgroundService>(_Background())
+      ..registerSingleton<MdbListRepository>(_Ratings());
+    await _pump(tester, location: '/test', warten: false, routes: [
+      GoRoute(path: '/test', builder: (_, _) => const FavoritesScreen()),
+    ]);
+    // Moonfins Favoritenkarten laufen in der Testumgebung um 1 px über; Thema hier ist nur der Fokus.
+    final onError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (!details.exceptionAsString().contains('overflowed')) onError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = onError);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(SlidingPillTabs), findsNothing);
+    antwort.complete({
+      'Items': [{'Id': 'film', 'Name': 'Film', 'Type': 'Movie'}],
+      'TotalRecordCount': 1,
+    });
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 50));
+    final reiter = tester.widget<SlidingPillTabs>(find.byType(SlidingPillTabs));
+    expect(reiter.focusNode!.hasPrimaryFocus, isTrue);
   });
 
   for (final aimflix in [true, false]) {

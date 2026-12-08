@@ -210,6 +210,9 @@ final appRouter = GoRouter(
   ],
   redirect: (context, state) {
     final path = state.uri.path;
+    // aimflix: Auch alte Links und Moonfins Offline-Banner gehen über den festen Server.
+    if (kAimflix && path == Destinations.serverSelect &&
+        state.uri.queryParameters['reconnect'] != '1') return Destinations.startup;
     if (_authRoutes.contains(path)) return null;
     // The old Folders screen, for a bookmark or a link from an older app.
     if (path == '/folders') return Destinations.home;

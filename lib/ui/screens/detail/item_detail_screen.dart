@@ -677,7 +677,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
   @override
   Widget build(BuildContext context) {
     final type = _viewModel.item?.type;
-    final useTargetNode = type != null && type != 'Photo';
+    final useTargetNode = _viewModel.state == ItemDetailState.loading || // aimflix: Beim Laden auf sichtbaren Inhalt warten.
+        _viewModel.state == ItemDetailState.error || (type != null && type != 'Photo');
     final node = useTargetNode ? _ensureInitialFocusNode() : null;
     final lastCollapse = ExpandableBiography.lastCollapseTime;
     final now = DateTime.now();
@@ -698,12 +699,13 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
     final showBackButton =
         _viewModel.state != ItemDetailState.ready || _showNavbar;
 
-    if (widget.quickLook) {
-      return RequestInitialFocus(
-        targetNode: node,
-        child: QuickLookFrame(child: _buildBody(context)),
-      );
-    }
+    // aimflix: Jeder neu sichtbare Zustand bekommt seinen Startfokus, auch nach einem zweiten Ladeversuch.
+    final focusedContent = RequestInitialFocus(
+      key: ValueKey(_viewModel.state),
+      targetNode: node,
+      child: _buildBody(context),
+    );
+    if (widget.quickLook) return QuickLookFrame(child: focusedContent);
 
     // aimflix: Auf Sammlungsseiten liegt die Leiste durchsichtig über dem Bild.
     Widget body = aimflixLeisteUeberBild(
@@ -712,7 +714,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
       pinTopToolbar: aimflixThemeAktiv, // aimflix: Detailinhalte scrollen unter der Leiste.
       showBackButton: showBackButton,
       showNavigationChrome: showNavigationChrome,
-      child: _buildBody(context),
+      child: focusedContent, // aimflix: Die Fokusanforderung gehört zum wechselnden Inhalt.
     ),
     ); // aimflix: Ende des Bild-Markers.
 
@@ -753,10 +755,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
     }
 
     body = PopScope(canPop: !wasCollapsedRecently, child: body);
-    return RequestInitialFocus(
-      targetNode: node,
-      child: Scaffold(backgroundColor: Colors.black, body: body),
-    );
+    if (PlatformDetection.isTV) { // aimflix: OK darf während des Ladens keine unsichtbare Leistenaktion auslösen.
+      body = ExcludeFocus(excluding: _viewModel.state == ItemDetailState.loading, child: body);
+    }
+    return Scaffold(backgroundColor: Colors.black, body: body); // aimflix: Startfokus im Inhalt
   }
 
   Future<void> _playFromChapter(
@@ -894,6 +896,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
             ),
             const SizedBox(height: 16),
             FilledButton(
+              focusNode: _ensureInitialFocusNode(), // aimflix: Der Fehlerzustand braucht ein Ziel für OK.
               onPressed: _viewModel.load,
               child: Text(AppLocalizations.of(context).retry),
             ),

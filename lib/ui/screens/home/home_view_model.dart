@@ -122,6 +122,7 @@ class HomeViewModel extends ChangeNotifier {
   bool _isEmptySectionPlaceholder(HomeRow row) =>
       row.isLoading && row.items.isEmpty && _emptySectionIds.contains(row.id);
 
+  bool _disposed = false; // aimflix: Laufende Abrufe können den Nutzerwechsel überdauern.
   bool _isLoading = false;
   bool get isLoading => _isLoading;
   Future<void> _loadDone = Future<void>.value();
@@ -383,6 +384,7 @@ class HomeViewModel extends ChangeNotifier {
     bool forceRefresh = false,
     bool newSectionsOnly = false,
   }) async {
+    if (_disposed) return; // aimflix: Auch vorgemerkte Abrufe gehören zur alten Sitzung.
     _checkAndTriggerDailyExternalRowsRefresh();
     if (_isLoading) {
       _reloadRequestedWhileLoading = true;
@@ -410,6 +412,7 @@ class HomeViewModel extends ChangeNotifier {
       var hydratedFromCache = false;
       if (_rows.isEmpty) {
         final cached = await _cacheStore.read(_homeCacheKey());
+        if (_disposed) return; // aimflix: Nach dem Nutzerwechsel keine Reihen mehr laden.
         if (cached != null && _rows.isEmpty) {
           _rows = cached;
           hydratedFromCache = true;
@@ -722,6 +725,7 @@ class HomeViewModel extends ChangeNotifier {
         (cfg) => loadConfigItem(cfg),
       );
 
+      if (_disposed) return; // aimflix: Keine alten Reihen auf dem TV veröffentlichen.
       _saveRowCache();
       _topShelf.update(_rows);
       _watchNext.update(_rows);
@@ -3710,6 +3714,7 @@ class HomeViewModel extends ChangeNotifier {
   Timer? _watchingNowTimer;
 
   void _ensureWatchingNowTimer() {
+    if (_disposed) return; // aimflix: Eine späte Antwort darf den beendeten Timer nicht neu starten.
     if (_watchingNowTimer != null && _watchingNowTimer!.isActive) return;
     _watchingNowTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       final isConfigured = (GetIt.instance<PluginSyncService>()
@@ -3748,9 +3753,16 @@ class HomeViewModel extends ChangeNotifier {
     });
   }
 
+  // aimflix: Abgeschlossene Reihenabrufe können noch nach der Freigabe melden.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
     // aimflix: Verspätete Antworten dürfen ein verworfenes ViewModel nicht ändern.
+    _disposed = true;
     aimflixStart.dispose();
     _watchingNowTimer?.cancel();
     super.dispose();

@@ -148,16 +148,30 @@ class _StartupScreenState extends State<StartupScreen>
       final pinUtil = PinCodeUtil(store, session.activeUserId!);
 
       if (pinUtil.isPinEnabled) {
+        var pinVergessen = false; // aimflix: Nach dem Schließen des Dialogs genau einmal weiterleiten.
         final verified = await PinEntryDialog.show(
           context,
           mode: PinEntryMode.verify,
           onVerify: pinUtil.verifyPin,
           onForgotPin: () {
+            if (kAimflix) { // aimflix: Die Anmeldung kann die vergessene PIN zurücksetzen.
+              pinVergessen = true;
+              return;
+            }
             if (mounted) context.go(Destinations.serverSelect);
           },
         );
 
         if (!verified) {
+          // aimflix: Ein neuer Startup-Durchlauf würde dieselbe PIN erneut abfragen.
+          if (kAimflix && mounted) {
+            final id = session.activeServerId;
+            context.go(id == null ? Destinations.startup : Uri(
+              path: pinVergessen ? Destinations.login : Destinations.server,
+              queryParameters: {'serverId': id, if (pinVergessen) 'resetPin': '1'},
+            ).toString());
+            return;
+          }
           if (mounted) context.go(Destinations.serverSelect);
           return;
         }
@@ -173,7 +187,7 @@ class _StartupScreenState extends State<StartupScreen>
         context.go(
           aimflixId != null
               ? '${Destinations.server}?serverId=$aimflixId'
-              : Destinations.serverSelect,
+              : '${Destinations.serverSelect}?reconnect=1', // aimflix: Nur dieser Fehlerweg zeigt den Verbindungsversuch.
         );
         return;
       }
