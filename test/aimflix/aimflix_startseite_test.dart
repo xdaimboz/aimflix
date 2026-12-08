@@ -33,7 +33,7 @@ void main() {
       r'if \(!aimflixThemeAktiv\) \.\.\.\[\s*if \(backdropStyle[^\]]*'
       r'HomeBackdrop\([^\]]*const HomeGradientScrim\(\),\s*\]',
     )));
-    expect(home, contains('pinTopToolbar: aimflixThemeAktiv,'));
+    expect(home, isNot(contains('pinTopToolbar:')));
     expect(home, isNot(contains('aimflixHomeScroll')));
     expect(home, matches(RegExp(
       r'if \(aimflixThemeAktiv\) return;\s*_backgroundService\.setBackground\(',

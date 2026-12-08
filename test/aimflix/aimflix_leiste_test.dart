@@ -550,10 +550,94 @@ void main() {
     final position = Scrollable.of(tester.element(find.byType(AimflixStartKopf))).position;
     position.jumpTo(oben.height + 1);
     await tester.pump();
-    expect(tester.getRect(leiste), oben);
+    expect(tester.getRect(leiste).bottom, lessThanOrEqualTo(0));
     expect(tester.getBottomLeft(verlauf).dy, lessThanOrEqualTo(oben.top));
-    // Die Leiste bleibt gescrollt durchsichtig, ohne grauen Streifen.
+    // Die Leiste bleibt auch ohne grauen Streifen und kehrt ganz oben an ihre Stelle zurück.
     expect(reihenVerlauf, findsNothing);
+    position.jumpTo(0);
+    await tester.pump();
+    expect(tester.getRect(leiste), oben);
+  });
+
+  testWidgets('Fokus in die Leiste scrollt gescrollte Startseite nach oben', (tester) async {
+    final (_, kopf) = await startseiteEinrichten();
+    kopf.banner.value = const AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'film', name: 'Film')], autoplay: false,
+    );
+    await _pump(tester, location: Destinations.home, routes: [
+      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
+    ]);
+    final leiste = find.byType(TopToolbar);
+    final oben = tester.getRect(leiste);
+    final position = Scrollable.of(tester.element(find.byType(AimflixStartKopf))).position;
+
+    position.jumpTo(oben.height + 120);
+    await tester.pump();
+    expect(position.pixels, greaterThan(0));
+    expect(tester.getRect(leiste).bottom, lessThanOrEqualTo(0));
+
+    expect(NavigationLayout.focusNavbar(), isTrue);
+    await tester.pumpAndSettle();
+    expect(position.pixels, 0);
+    expect(TopToolbar.isFocusedNotifier.value, isTrue);
+    expect(tester.getRect(leiste), oben);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(find.text('Abspielen'))).hasPrimaryFocus, isTrue);
+    position.jumpTo(oben.height + 120);
+    await tester.pump();
+    expect(tester.getRect(leiste).bottom, lessThanOrEqualTo(0));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(position.pixels, 0);
+    expect(TopToolbar.isFocusedNotifier.value, isTrue);
+    expect(tester.getRect(leiste), oben);
+  });
+
+  testWidgets('Andere Route zeigt die Leiste trotz gescrollter Startseite normal', (tester) async {
+    final (_, kopf) = await startseiteEinrichten();
+    kopf.banner.value = const AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'film', name: 'Film')], autoplay: false,
+    );
+    final router = await _pump(tester, location: Destinations.home, routes: [
+      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
+      GoRoute(
+        path: Destinations.libraryBrowse,
+        builder: aimflixSeitenBuilder(
+          builder: (_, _) => Scaffold(
+            body: ListView(
+              children: const [SizedBox(height: 2000, child: Text('Filme-Inhalt'))],
+            ),
+          ),
+        ),
+      ),
+    ]);
+    final leiste = find.byType(TopToolbar);
+    final oben = tester.getRect(leiste);
+    final homePosition = Scrollable.of(tester.element(find.byType(AimflixStartKopf))).position;
+    homePosition.jumpTo(oben.height + 120);
+    await tester.pump();
+    expect(tester.getRect(leiste).bottom, lessThanOrEqualTo(0));
+
+    unawaited(router.push<void>('/library/1?serverId=a'));
+    await tester.pumpAndSettle();
+    expect(find.text('Filme-Inhalt'), findsOneWidget);
+    expect(tester.getRect(leiste), oben);
+
+    final filmePosition = Scrollable.of(tester.element(find.text('Filme-Inhalt'))).position;
+    filmePosition.jumpTo(oben.height + 120);
+    await tester.pump();
+    expect(tester.getRect(leiste), oben);
+
+    expect(NavigationLayout.focusNavbar(), isTrue);
+    await tester.pumpAndSettle();
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(homePosition.pixels, greaterThan(0));
   });
 
   testWidgets('LG-Reihenfolge von der Wortmarke bis zur Uhr', (tester) async {

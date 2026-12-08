@@ -744,7 +744,6 @@ class _HomeShellState extends State<_HomeShell>
               PlatformDetection.isDesktop &&
               !PlatformDetection.isTV,
           child: NavigationLayout(
-            pinTopToolbar: aimflixThemeAktiv, // aimflix: Die Leiste bleibt über den Reihen.
             activeRoute: Destinations.home,
             child: QuickReturnWrapper(
               isAtStart: _isScrolledToTopNotifier,
@@ -874,6 +873,7 @@ class _ContentRowsState extends State<_ContentRows>
   bool _aimflixStartfokusOffen = true;
   int? _aimflixStartIndex;
   GoRouter? _aimflixRouter;
+  ModalRoute<dynamic>? _aimflixRoute; // aimflix: Verdeckte Startseite reagiert nicht auf fremden Leistenfokus.
   double _aimflixKopfHoehe = 0;
   bool get _aimflixHatKopf =>
       widget.viewModel.aimflixStart.banner.value?.titel.isNotEmpty == true ||
@@ -1134,6 +1134,7 @@ class _ContentRowsState extends State<_ContentRows>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _aimflixRouter = GoRouter.maybeOf(context);
+    _aimflixRoute = ModalRoute.of(context); // aimflix: Route für den Fokus-Listener ohne Kontextsuche merken.
   }
 
   @override
@@ -1425,6 +1426,7 @@ class _ContentRowsState extends State<_ContentRows>
     SettingsPanel.isOpenNotifier.addListener(_onSettingsPanelOpenChanged);
     LeftSidebar.isFocusedNotifier.addListener(_onGlobalFocusChanged);
     TopToolbar.isFocusedNotifier.addListener(_onGlobalFocusChanged);
+    TopToolbar.isFocusedNotifier.addListener(_onAimflixLeisteFokus); // aimflix: Leistenfokus holt gescrolltes Home nach oben.
     _lastMedia3PreviewPreference = _useMedia3InlinePreview();
     widget.prefs.addListener(_onPreviewPrefsChanged);
     _previousFocusContentFromNavbarCallback =
@@ -1608,6 +1610,7 @@ class _ContentRowsState extends State<_ContentRows>
     SettingsPanel.isOpenNotifier.removeListener(_onSettingsPanelOpenChanged);
     LeftSidebar.isFocusedNotifier.removeListener(_onGlobalFocusChanged);
     TopToolbar.isFocusedNotifier.removeListener(_onGlobalFocusChanged);
+    TopToolbar.isFocusedNotifier.removeListener(_onAimflixLeisteFokus); // aimflix: Leistenfokus-Listener lösen.
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _scrollOffsetNotifier.dispose();
@@ -2650,6 +2653,22 @@ class _ContentRowsState extends State<_ContentRows>
       _aimflixAbspielenFokus.requestFocus();
       _initialFocusResolved = true;
     });
+  }
+
+  // aimflix: Erreicht der Fokus die Leiste bei gescrollter Startseite, nach oben scrollen.
+  void _onAimflixLeisteFokus() {
+    if (!mounted || !aimflixThemeAktiv || !TopToolbar.isFocusedNotifier.value) return;
+    if (!(_aimflixRoute?.isCurrent ?? true)) return;
+    final pfad = (_aimflixRouter ?? appRouter).routerDelegate.currentConfiguration.uri.path;
+    if (pfad != Destinations.home && !pfad.startsWith('${Destinations.home}/')) return;
+    _returnScrollRowId = null;
+    if (_scrollController.hasClients && _scrollController.offset > 0) {
+      unawaited(_scrollController.animateTo(
+        0,
+        duration: _focusHandoffDuration,
+        curve: _focusHandoffCurve,
+      ));
+    }
   }
 
   bool _isHomeRouteActive() {
