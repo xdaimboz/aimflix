@@ -13,8 +13,10 @@ import 'package:moonfin/data/repositories/item_mutation_repository.dart';
 import 'package:moonfin/data/services/user_data_sync.dart';
 import 'package:moonfin/ui/navigation/app_router.dart' show PlayerRouteObserver;
 import 'package:moonfin/ui/navigation/destinations.dart';
+import 'package:moonfin/ui/widgets/offline_aware_image.dart';
 import 'package:moonfin/ui/widgets/top_toolbar.dart';
 import 'package:moonfin_design/moonfin_design.dart' show ThemeRegistry;
+import 'package:server_core/server_core.dart' as server;
 
 const _titel = [
   AimflixBannerTitel(
@@ -36,9 +38,9 @@ const _kacheln = [
 ];
 
 class _Mutationen extends Fake implements ItemMutationRepository {
-  final favoriten = <(String, bool)>[];
-  final gesehen = <(String, bool)>[];
-  final antwort = Completer<void>();
+  final List<(String, bool)> favoriten = [];
+  final List<(String, bool)> gesehen = [];
+  final Completer<void> antwort = Completer<void>();
 
   @override
   Future<void> setFavorite(String itemId, {required bool isFavorite}) {
@@ -53,12 +55,28 @@ class _Mutationen extends Fake implements ItemMutationRepository {
   }
 }
 
+class _Bilder extends Fake implements server.ImageApi {
+  @override
+  String getBackdropImageUrl(String itemId, {int? maxWidth, int? index, String? tag}) =>
+      '/$itemId-backdrop-$maxWidth';
+  @override
+  String getLogoImageUrl(String itemId, {int? maxWidth, String? tag}) =>
+      '/$itemId-logo-$maxWidth';
+}
+
+class _BildClient extends Fake implements server.MediaServerClient {
+  @override
+  final server.ImageApi imageApi = _Bilder();
+}
+
 Future<void> _zeigen(
   WidgetTester tester, {
   AimflixBanner? banner = _banner,
   List<AimflixKachel> kacheln = _kacheln,
   FocusNode? fokus,
   VoidCallback? onHoch,
+  ValueNotifier<bool>? oben,
+  ValueNotifier<bool>? schoner,
 }) async {
   final router = GoRouter(
     initialLocation: Destinations.home,
@@ -73,6 +91,8 @@ Future<void> _zeigen(
               kacheln: kacheln,
               abspielenFokus: fokus,
               onHoch: onHoch,
+              oben: oben,
+              bildschirmschoner: schoner,
             ),
           ),
         ),
@@ -112,6 +132,30 @@ void main() {
     PlayerRouteObserver.instance.isPlayerActive.value = false;
     ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
     ThemeRegistry.removeStoreTheme('aimflix');
+  });
+
+  testWidgets('Takt läuft ohne vorheriges Lifecycle-Ereignis', (tester) async {
+    const takt = Duration(seconds: 2);
+    await _zeigen(tester, banner: const AimflixBanner(
+      titel: _titel, autoplay: true, intervall: takt,
+    ));
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    await tester.pump(takt);
+    expect(find.text('Zweiter Film'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Gescrollt wechseln D-Pad und Pfeilknopf den Titel', (tester) async {
+    final oben = ValueNotifier(false);
+    addTearDown(oben.dispose);
+    await _zeigen(tester, oben: oben);
+    for (var i = 0; i < 4; i++) {
+      await _taste(tester, LogicalKeyboardKey.arrowRight);
+    }
+    expect(find.text('Zweiter Film'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.pump();
+    expect(find.text('Dritter Film'), findsOneWidget);
   });
 
   testWidgets('Titel, lückenlose Angaben und Startfokus auf Abspielen', (tester) async {
@@ -294,6 +338,38 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Scrollen, Bildschirmschoner und App-Pause halten den Takt an', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    const takt = Duration(seconds: 2);
+    final oben = ValueNotifier(true);
+    final schoner = ValueNotifier(false);
+    addTearDown(oben.dispose);
+    addTearDown(schoner.dispose);
+    await _zeigen(tester, oben: oben, schoner: schoner,
+        banner: const AimflixBanner(titel: _titel, autoplay: true, intervall: takt));
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    oben.value = false;
+    await tester.pump(takt * 2);
+    expect(find.text('Erster Film'), findsOneWidget);
+    oben.value = true;
+    await tester.pump(takt);
+    expect(find.text('Zweiter Film'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(takt * 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('Zweiter Film'), findsOneWidget);
+    await tester.pump(takt);
+    expect(find.text('Dritter Film'), findsOneWidget);
+    schoner.value = true;
+    await tester.pump(takt * 2);
+    expect(find.text('Dritter Film'), findsOneWidget);
+    schoner.value = false;
+    await tester.pump(takt);
+    expect(find.text('Erster Film'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Herz und Haken übernehmen Detailänderungen am selben Banner', (tester) async {
     userDataSync.publish('film-1', {'Played': true});
     await _zeigen(tester);
@@ -312,6 +388,61 @@ void main() {
     await tester.pump();
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
+  });
+
+  testWidgets('Bei 720p wartet der Wechsel auf das gestufte Bild und Logo', (tester) async {
+    addTearDown(PaintingBinding.instance.imageCache.clear);
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    GetIt.instance.registerSingleton<server.MediaServerClient>(_BildClient());
+    addTearDown(() => GetIt.instance.unregister<server.MediaServerClient>());
+    final pixel = (await tester.runAsync(() => createTestImage(width: 4, height: 4)))!;
+    addTearDown(pixel.dispose);
+    Future<Completer<ImageInfo>> bild(String url, int breite) async {
+      final provider = offlineAwareImageProvider(url, maxWidth: breite);
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      final antwort = Completer<ImageInfo>();
+      PaintingBinding.instance.imageCache.putIfAbsent(key, () => OneFrameImageStreamCompleter(antwort.future));
+      return antwort;
+    }
+
+    final erstes = await bild('/a-backdrop-1440', 1280);
+    final zweites = await bild('/b-backdrop-1440', 1280);
+    final logo = await bild('/b-logo-720', 520);
+    final drittes = await bild('/c-backdrop-1440', 1280);
+    erstes.complete(ImageInfo(image: pixel.clone()));
+    await _zeigen(tester, banner: const AimflixBanner(autoplay: false, titel: [
+      AimflixBannerTitel(id: 'a', name: 'Film A'),
+      AimflixBannerTitel(id: 'b', name: 'Film B', hasLogo: true),
+      AimflixBannerTitel(id: 'c', name: 'Film C'),
+    ]));
+    final rechts = find.byIcon(Icons.chevron_right);
+    await tester.tap(rechts);
+    expect(find.text('Film A'), findsOneWidget);
+    zweites.complete(ImageInfo(image: pixel.clone()));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Film A'), findsOneWidget);
+    logo.complete(ImageInfo(image: pixel.clone()));
+    await tester.pump();
+    await tester.pump();
+    final urls = tester.widgetList<OfflineAwareImage>(find.byType(OfflineAwareImage)).map((w) => w.imageUrl);
+    expect(urls, containsAll(['/b-backdrop-1440', '/b-logo-720']));
+
+    // Zwei schnelle Schritte von B führen über das noch ladende C zurück zu A.
+    await tester.tap(rechts);
+    await tester.tap(rechts);
+    await tester.pump();
+    expect(find.text('Film A'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.pump(const Duration(milliseconds: 899));
+    expect(find.text('Film A'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(find.text('Film C'), findsOneWidget);
+    drittes.complete(ImageInfo(image: pixel.clone()));
+    await tester.pump();
   });
 
   for (final banner in [null, const AimflixBanner(titel: [], autoplay: false)]) {

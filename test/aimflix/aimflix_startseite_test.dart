@@ -5,9 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moonfin/aimflix/aimflix_featured.dart';
 import 'package:moonfin/aimflix/aimflix_reihen_lader.dart';
 import 'package:moonfin/aimflix/aimflix_theme.dart';
+import 'package:moonfin/data/models/aggregated_item.dart';
 import 'package:moonfin/data/models/home_row.dart';
 import 'package:moonfin/data/repositories/multi_server_repository.dart';
 import 'package:moonfin/data/services/row_data_source.dart';
+import 'package:moonfin/data/services/user_data_sync.dart';
 import 'package:moonfin/data/viewmodels/media_bar_view_model.dart';
 import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/ui/screens/home/home_view_model.dart';
@@ -95,7 +97,8 @@ void main() {
     late DateTime jetzt;
     late int bannerAufrufe;
     late int reihenAufrufe;
-    Future<void> laden() => start.laden(
+    Future<void> laden({bool erzwingen = false}) => start.laden(
+      erzwingen: erzwingen,
       nochAktuell: () => true,
       ladeBanner: () async {
         bannerAufrufe++;
@@ -149,6 +152,55 @@ void main() {
       expect([bannerAufrufe, reihenAufrufe], [2, 2]);
     });
 
+    test('Erzwungenes Laden umgeht die Drossel, der nächste sanfte Abruf wartet', () async {
+      await laden(erzwingen: true);
+      await laden();
+      expect([bannerAufrufe, reihenAufrufe], [2, 2]);
+    });
+
+    test('Späte Antworten verdrängen einen neueren erzwungenen Abruf nicht', () async {
+      final alt = Completer<AimflixStartDaten?>();
+      final alterLauf = start.laden(erzwingen: true, nochAktuell: () => true,
+          ladeBanner: () async => null, ladeReihen: () => alt.future);
+      await laden(erzwingen: true);
+      alt.complete(const AimflixStartDaten(reihen: [], kacheln: []));
+      await alterLauf;
+      expect(reihen, same(daten.reihen));
+      await laden();
+      expect(reihenAufrufe, 2);
+    });
+
+    test('Nach leerem oder ausgefallenem Banner drosseln erfolgreiche Reihen nicht', () async {
+      for (final leer in [null, const AimflixBanner(titel: [], autoplay: false)]) {
+        final vorher = reihenAufrufe;
+        await start.laden(
+          erzwingen: true, nochAktuell: () => true,
+          ladeBanner: () async => leer, ladeReihen: () async => daten,
+        );
+        expect(start.banner.value, same(banner));
+        await laden();
+        expect(reihenAufrufe, vorher + 1);
+      }
+    });
+
+    test('Gesehen und Favorit ändern nur den betroffenen Titel ohne Reihenabruf', () async {
+      const zweiter = AggregatedItem(id: 'b', serverId: 'server', rawData: {});
+      final mitTiteln = AimflixStartDaten(reihen: [
+        daten.reihen.first.copyWith(items: const [
+          AggregatedItem(id: 'a', serverId: 'server', rawData: {}), zweiter,
+        ]),
+      ], kacheln: []);
+      addTearDown(userDataSync.reset);
+      var abrufe = 0;
+      await start.laden(erzwingen: true, nochAktuell: () => true,
+          ladeBanner: () async => banner, ladeReihen: () async { abrufe++; return mitTiteln; });
+      userDataSync.publish('a', {'Played': true, 'IsFavorite': true});
+      expect(reihen.single.items.first.isPlayed, isTrue);
+      expect(reihen.single.items.first.isFavorite, isTrue);
+      expect(reihen.single.items.last, same(zweiter));
+      expect(abrufe, 1);
+    });
+
     test('Sitzungswechsel leert sofort und verwirft die laufenden Antworten', () async {
       jetzt = jetzt.add(const Duration(minutes: 11));
       final featured = Completer<AimflixBanner?>();
@@ -199,10 +251,10 @@ void main() {
 
   test('Home verbindet den Speicher mit Server, Nutzer und Profil des Clients', () {
     final screen = File('lib/ui/screens/home/home_screen.dart').readAsStringSync();
-    final listener = screen.split('void _onAimflixHomeLoad() {').last
+    final listener = screen.split('void _onAimflixHomeLoad(').last
         .split('/// Counts returns to Home').first;
     expect(listener, contains('final start = _viewModel.aimflixStart;'));
-    expect(listener, contains(r"""final schluessel = '$serverId|$userId|${profilId ?? ''}';"""));
+    expect(listener, contains(r"""final schluessel = '$serverId|$userId|${profilId ?? ''}|$gesperrt';"""));
     expect(listener, contains('start.wechsleSitzung(schluessel);'));
     expect(listener, contains('unawaited(start.laden('));
   });

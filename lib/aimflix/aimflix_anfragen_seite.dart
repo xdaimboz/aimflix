@@ -1,16 +1,14 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
-import 'package:jellyfin_preference/jellyfin_preference.dart';
 
-import '../auth/repositories/session_repository.dart';
 import '../data/repositories/seerr_repository.dart';
 import '../data/services/seerr/seerr_api_models.dart';
 import '../data/viewmodels/seerr_requests_view_model.dart';
 import '../l10n/app_localizations.dart';
-import '../preference/seerr_preferences.dart';
 import '../ui/navigation/destinations.dart';
 import '../ui/navigation/route_lifecycle_observer.dart';
 import '../ui/widgets/focus/locked_focus_row.dart';
@@ -32,6 +30,7 @@ enum _Bereich {
 }
 
 const _verlaufLimit = 30;
+const _takt = Duration(seconds: 15);
 typedef _Eintrag = ({SeerrRequest anfrage, SeerrRequestsViewModel modell});
 
 int? _medienstatus(SeerrRequest anfrage) =>
@@ -40,20 +39,6 @@ int? _medienstatus(SeerrRequest anfrage) =>
 bool _istOffen(SeerrRequest anfrage, Set<int> downloadIds) =>
     !downloadIds.contains(anfrage.id) && _medienstatus(anfrage) != SeerrMediaStatus.available;
 
-// load() liest den Startfilter aus den Preferences. Jede Reihe gibt hier
-// ihren festen Filter vor, ohne Moonfins gespeicherte Auswahl zu verändern.
-class _ReihenFilter extends SeerrPreferences {
-  _ReihenFilter(SeerrRequestFilter filter)
-      : requestsFilter = filter.name,
-        super(
-          GetIt.instance<PreferenceStore>(),
-          GetIt.instance<SessionRepository>(),
-        );
-
-  @override
-  final String requestsFilter;
-}
-
 class AimflixAnfragenSeite extends StatefulWidget {
   const AimflixAnfragenSeite({super.key});
 
@@ -61,8 +46,8 @@ class AimflixAnfragenSeite extends StatefulWidget {
   State<AimflixAnfragenSeite> createState() => _AimflixAnfragenSeiteState();
 }
 
-class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteAware {
-  final _modelle = <SeerrRequestFilter, SeerrRequestsViewModel>{};
+class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with WidgetsBindingObserver, RouteAware {
+  var _modelle = <SeerrRequestFilter, SeerrRequestsViewModel>{};
   final _reihen = {
     for (final bereich in _Bereich.values)
       bereich: GlobalKey<LockedFocusRowState<_Eintrag>>(),
@@ -71,93 +56,163 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteA
   ModalRoute<dynamic>? _route;
   int _ladevorgang = 0;
   int? _fokusId;
-  final _ladeumfang = <SeerrRequestFilter, int>{};
-  bool _laedt = true;
-  bool _erreichbar = false;
+  Timer? _timer;
+  DateTime? _letzteLadung;
+  bool _beschaeftigt = false;
+  bool _teilfehler = false;
+
+  bool get _sichtbar => mounted && aimflixThemeAktiv && _route?.isCurrent == true &&
+      (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) == AppLifecycleState.resumed;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
     if (route == null || route == _route) return;
-    if (_route != null) _modelleVerwerfen();
+    if (_route != null) _pausieren();
     routeLifecycleObserver.unsubscribe(this);
     _route = route;
     routeLifecycleObserver.subscribe(this, route);
   }
 
   @override
-  void didPush() {
-    if (aimflixThemeAktiv && _route!.isCurrent) unawaited(_laden());
-  }
+  void didPush() => _fortsetzen();
 
   @override
-  void didPushNext() {
-    if (!_laedt) {
-      for (final eintrag in _modelle.entries) {
-        _ladeumfang[eintrag.key] = eintrag.value.state.requests.length;
-      }
+  void didPushNext() => _pausieren();
+
+  @override
+  void didPopNext() => _fortsetzen();
+
+  @override
+  void didPop() => _pausieren();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _fortsetzen();
+    } else {
+      _pausieren();
     }
-    _modelleVerwerfen();
   }
 
-  @override
-  void didPopNext() {
-    if (aimflixThemeAktiv) {
-      setState(() => _laedt = true);
+  void _pausieren() {
+    _timer?.cancel();
+    _ladevorgang++;
+    _beschaeftigt = false;
+  }
+
+  void _fortsetzen() {
+    if (!_sichtbar || _beschaeftigt) return;
+    _timer?.cancel();
+    final letzte = _letzteLadung;
+    final rest = letzte == null ? Duration.zero : _takt - clock.now().difference(letzte);
+    if (rest <= Duration.zero) {
       unawaited(_laden());
+    } else if (_teilfehler) {
+      _timer = Timer(rest, _laden);
+    } else {
+      _planeTakt(rest);
+    }
+  }
+
+  void _planeTakt([Duration nach = _takt]) {
+    if (_sichtbar && !_teilfehler &&
+        _modelle[SeerrRequestFilter.processing]!.state.requests.isNotEmpty) {
+      _timer = Timer(nach, _downloadsAuffrischen);
+    }
+  }
+
+  Future<void> _downloadsAuffrischen() async {
+    if (!_sichtbar || _beschaeftigt || _teilfehler) return;
+    final vorgang = _ladevorgang;
+    _beschaeftigt = true;
+    try {
+      final geladen = await _modelle[SeerrRequestFilter.processing]!.pollVisibleDownloads();
+      if (geladen && vorgang == _ladevorgang) _letzteLadung = clock.now();
+    } catch (_) {
+      if (vorgang == _ladevorgang) _teilfehler = true;
+    } finally {
+      if (vorgang == _ladevorgang) {
+        _beschaeftigt = false;
+        _planeTakt();
+      }
     }
   }
 
   Future<void> _laden() async {
+    if (!_sichtbar || _beschaeftigt) return;
+    _beschaeftigt = true;
     final vorgang = ++_ladevorgang;
-    final fokusId = _fokusId;
-    _erreichbar = false;
+    final neue = <SeerrRequestFilter, SeerrRequestsViewModel>{};
+    var gleicherZugriff = false;
     try {
       final repo = await GetIt.instance.getAsync<SeerrRepository>();
       if (vorgang != _ladevorgang) return;
       await repo.ensureInitialized();
       if (vorgang != _ladevorgang || !repo.isAvailable) return;
+      final user = await repo.getCurrentUser();
+      if (vorgang != _ladevorgang) return;
+      final bisher = _modelle[SeerrRequestFilter.pending]?.state.currentUser;
+      gleicherZugriff = bisher?.id == user.id && bisher?.permissions == user.permissions;
       for (final filter in _Bereich.values.expand((bereich) => bereich.filter)) {
-        _modelle[filter] = SeerrRequestsViewModel(repo, _ReihenFilter(filter));
+        neue[filter] = SeerrRequestsViewModel.forPage(repo, user, filter, () =>
+            _sichtbar && (vorgang == _ladevorgang || identical(neue, _modelle)));
       }
-      await Future.wait(_modelle.entries.map((eintrag) async {
+      await Future.wait(neue.entries.map((eintrag) async {
         final modell = eintrag.value;
         await modell.load();
         // Beim Zurückkehren auch bereits durchblätterte Karten wieder laden.
-        final anzahl = _ladeumfang[eintrag.key] ?? 0;
-        while (vorgang == _ladevorgang && modell.state.hasMore &&
+        final anzahl = gleicherZugriff ? (_modelle[eintrag.key]?.state.requests.length ?? 0) : 0;
+        while (vorgang == _ladevorgang && modell.state.error == null && _hatMehr(modell) &&
             modell.state.requests.length < anzahl) {
           final vorher = modell.state.requests.length;
-          await modell.loadMore();
+          await modell.loadMore(limit: _rest(modell));
           if (modell.state.requests.length == vorher) break;
         }
       }));
-      if (vorgang != _ladevorgang) return;
-      _erreichbar = _modelle.values.every((modell) => modell.state.error == null);
-      if (!_erreichbar) return;
+      if (vorgang != _ladevorgang || neue.values.any((m) => m.state.error != null)) return;
       // Bei einer vollständig ausgeblendeten Startseite käme der Fokus zu früh.
-      final downloadIds = _downloadIds;
+      final downloadIds = neue[SeerrRequestFilter.processing]!.state.requests.map((r) => r.id).toSet();
       for (final filter in _Bereich.anfragen.filter) {
-        final modell = _modelle[filter]!;
-        while (modell.state.hasMore && !modell.state.requests.any((r) => _istOffen(r, downloadIds))) {
+        final modell = neue[filter]!;
+        while (_hatMehr(modell) && !modell.state.requests.any((r) => _istOffen(r, downloadIds))) {
           final vorher = modell.state.requests.length;
-          await modell.loadMore();
-          if (vorgang != _ladevorgang) return;
+          await modell.loadMore(limit: _rest(modell));
+          if (vorgang != _ladevorgang || modell.state.error != null) return;
           if (modell.state.requests.length == vorher) break;
         }
       }
-      for (final modell in _modelle.values) {
+      _modelleVerwerfen();
+      _modelle = neue;
+      for (final modell in neue.values) {
         modell.addListener(_aktualisieren);
       }
     } catch (_) {
       // Auch ein fehlender Proxy oder eine abgelaufene Sitzung landet im Hinweis.
-      if (vorgang == _ladevorgang) _erreichbar = false;
     } finally {
+      final erfolgreich = identical(neue, _modelle);
+      if (!erfolgreich) {
+        for (final modell in neue.values) {
+          modell.dispose();
+        }
+      }
       if (vorgang == _ladevorgang) {
-        setState(() => _laedt = false);
+        _beschaeftigt = false;
+        _letzteLadung = clock.now();
+        _teilfehler = !erfolgreich;
+        if (!erfolgreich && !gleicherZugriff) _modelleVerwerfen();
+        if (erfolgreich) _planeTakt();
+        final fokusId = _fokusId;
+        setState(() {});
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (vorgang != _ladevorgang || _route?.isCurrent != true) return;
+          if (vorgang != _ladevorgang || !_sichtbar) return;
           _fokusWiederherstellen(fokusId);
         });
       }
@@ -172,6 +227,7 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteA
       ersteReihe ??= reihe;
       final index = reihe.widget.items.indexWhere((e) => e.anfrage.id == anfrageId);
       if (index < 0) continue;
+      if (reihe.hasFocusedItem && reihe.focusedIndex == index) return;
       reihe.requestFocusAt(index);
       Scrollable.ensureVisible(reihe.context, alignment: 0.25);
       return;
@@ -183,11 +239,15 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteA
     }
   }
 
-  void _aktualisieren() => setState(() {});
+  void _aktualisieren() {
+    if (!_teilfehler && _modelle.values.any((m) => m.state.error != null)) {
+      _teilfehler = true;
+      _timer?.cancel();
+    }
+    if (_sichtbar) setState(() {});
+  }
 
   void _modelleVerwerfen() {
-    _ladevorgang++;
-    _laedt = true;
     for (final modell in _modelle.values) {
       modell.removeListener(_aktualisieren);
       modell.dispose();
@@ -197,7 +257,9 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteA
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     routeLifecycleObserver.unsubscribe(this);
+    _pausieren();
     _modelleVerwerfen();
     super.dispose();
   }
@@ -232,24 +294,31 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteA
     var ende = liste.length;
     for (final filter in bereich.filter) {
       final modell = _modelle[filter]!;
-      if (!modell.state.hasMore) continue;
+      if (!_hatMehr(modell)) continue;
       final letzte = liste.lastIndexWhere((eintrag) => eintrag.modell == modell);
       // Eine vollständig ausgeblendete Seite hat keine Karte zum Weiterblättern.
-      if (letzte < 0) _mehrLaden(bereich, modell);
+      if (letzte < 0) _mehrLaden(modell);
       if (letzte >= 0 && letzte + 1 < ende) ende = letzte + 1;
     }
     return liste.take(ende).toList();
   }
 
-  void _mehrLaden(_Bereich bereich, SeerrRequestsViewModel modell) {
-    if (!modell.state.hasMore || modell.state.isLoadingMore) return;
-    if (bereich == _Bereich.verlauf && modell.state.requests.length >= _verlaufLimit) {
-      return;
-    }
+  int? _rest(SeerrRequestsViewModel modell) => switch (modell.state.filter) {
+    SeerrRequestFilter.approved => 100 - modell.state.requests.length,
+    SeerrRequestFilter.available => _verlaufLimit - modell.state.requests.length,
+    _ => null,
+  };
+
+  bool _hatMehr(SeerrRequestsViewModel modell) => modell.state.hasMore && (_rest(modell) ?? 1) > 0;
+
+  void _mehrLaden(SeerrRequestsViewModel modell) {
+    if (!_sichtbar || _teilfehler || !_hatMehr(modell) || modell.state.isLoadingMore) return;
     // LockedFocusRow meldet Änderungen auch während des Layouts. Die Prüfung
     // im ViewModel verhindert doppelte Abrufe durch Scrollende und Fokus.
     scheduleMicrotask(() {
-      if (_modelle[modell.state.filter] == modell) unawaited(modell.loadMore());
+      if (_sichtbar && !_teilfehler && _hatMehr(modell) && _modelle[modell.state.filter] == modell) {
+        unawaited(modell.loadMore(limit: _rest(modell)));
+      }
     });
   }
 
@@ -265,9 +334,9 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteA
   Widget build(BuildContext context) {
     if (!aimflixThemeAktiv) return const SizedBox.shrink();
     final Widget inhalt;
-    if (_laedt) {
+    if (_letzteLadung == null) {
       inhalt = const Center(child: CircularProgressIndicator());
-    } else if (_erreichbar) {
+    } else if (_modelle.isNotEmpty) {
       inhalt = _inhalt(context);
     } else {
       inhalt = const Center(
@@ -343,7 +412,7 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteA
             NotificationListener<ScrollEndNotification>(
               onNotification: (event) {
                 if (event.metrics.extentAfter == 0 && event.metrics.maxScrollExtent > 0) {
-                  _mehrLaden(bereich, liste.last.modell);
+                  _mehrLaden(liste.last.modell);
                 }
                 return false;
               },
@@ -364,10 +433,10 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with RouteA
                 onIndexChanged: (index, eintrag) {
                   _fokusId = eintrag.anfrage.id;
                   if (index == liste.length - 1) {
-                    _mehrLaden(bereich, liste.last.modell);
+                    _mehrLaden(liste.last.modell);
                   }
                 },
-                onRightEdge: () => _mehrLaden(bereich, liste.last.modell),
+                onRightEdge: () => _mehrLaden(liste.last.modell),
                 onTap: (_, eintrag) => _oeffnen(eintrag),
                 itemBuilder: (_, eintrag, _, fokus) => GestureDetector(
                   onTap: () => _oeffnen(eintrag),

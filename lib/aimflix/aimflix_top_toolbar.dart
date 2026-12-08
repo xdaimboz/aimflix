@@ -8,7 +8,7 @@ Widget aimflixLeisteUeberBild({required bool aktiv, required Widget child}) =>
 /// Blendet Inhalte oben bis [bis] aus und lässt sie über [weich] Pixel weich
 /// einlaufen, damit unter der durchsichtigen Leiste nichts durch die Schrift läuft.
 Widget aimflixObenAusblenden({required double bis, double weich = 48, required Widget child}) =>
-    ShaderMask(
+    bis + weich <= 0 ? child : ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (r) => LinearGradient(
         begin: Alignment.topCenter, end: Alignment.bottomCenter,
@@ -23,15 +23,25 @@ Widget aimflixObenAusblenden({required double bis, double weich = 48, required W
 
 /// Startseite: Erst wenn die Reihen gescrollt sind, laufen sie unter der Leiste aus,
 /// oben bleibt das Banner hinter der Leiste ganz sichtbar.
-Widget aimflixReihenAusblenden({required ValueListenable<bool> oben, required Widget child}) =>
-    !aimflixThemeAktiv ? child : ValueListenableBuilder<bool>(
-      valueListenable: oben,
-      child: child,
-      builder: (context, amAnfang, reihen) => aimflixObenAusblenden(
-        bis: amAnfang ? -48 : TopToolbar.baseHeightFor(context) - 30,
-        child: reihen!,
-      ),
-    );
+Widget aimflixReihenVerlauf(ValueListenable<bool> oben) => Positioned(
+  top: 0, left: 0, right: 0,
+  child: ValueListenableBuilder<bool>(
+    valueListenable: oben,
+    builder: (context, amAnfang, _) {
+      if (amAnfang) return const SizedBox.shrink();
+      final bis = TopToolbar.baseHeightFor(context) - 30;
+      final farbe = AppColorScheme.background;
+      return IgnorePointer(child: Container(
+        height: bis + 48,
+        decoration: BoxDecoration(gradient: LinearGradient(
+          begin: Alignment.topCenter, end: Alignment.bottomCenter,
+          colors: [farbe, farbe.withValues(alpha: 0)],
+          stops: [bis / (bis + 48), 1],
+        )),
+      ));
+    },
+  ),
+);
 
 class _AimflixUeberBild extends InheritedWidget {
   const _AimflixUeberBild({required super.child});

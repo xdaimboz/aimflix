@@ -14,6 +14,7 @@ import '../ui/navigation/destinations.dart';
 import '../ui/widgets/navigation_layout.dart';
 import '../ui/widgets/offline_aware_image.dart';
 import '../ui/widgets/top_toolbar.dart';
+import '../util/artwork_request_size.dart';
 import '../util/focus/dpad_keys.dart';
 import 'aimflix_reihen.dart';
 import 'aimflix_theme.dart';
@@ -45,7 +46,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
   final _providerIds = <String, Map<String, dynamic>>{};
   List<AggregatedItem>? _quelle;
   AggregatedItem? _box;
-  late Future<List<AggregatedItem>> _sortierung;
+  Future<List<AggregatedItem>> _sortierung = Future.value(const []);
   final _bildFokus = ValueNotifier<AggregatedItem?>(null);
   Timer? _bildTimer;
   String? _startId;
@@ -55,22 +56,30 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
   // Das Detailmodell lädt Rasterseiten ohne das optionale Feld ProviderIds.
   // Nur Timelines brauchen die fehlenden IDs, gesammelt je neuer Seite.
   Future<List<AggregatedItem>> _mitProviderIds(List<AggregatedItem> titel) async {
-    final fehlend = titel.where((i) =>
-        i.rawData['ProviderIds'] == null && !_providerIds.containsKey(i.id)).toList();
-    if (fehlend.isNotEmpty) {
-      final client = GetIt.instance<MediaServerClientFactory>()
-          .clientForServerOrActive(fehlend.first.serverId);
-      final antwort = await client.itemsApi.getItems(
-        ids: [for (final i in fehlend) i.id],
-        fields: 'ProviderIds', enableUserData: false,
-      );
-      final daten = antwort['Items'] as List? ?? const [];
-      for (final raw in daten.whereType<Map<String, dynamic>>()) {
-        final ids = raw['ProviderIds'];
-        if (ids is Map<String, dynamic>) _providerIds[raw['Id'].toString()] = ids;
-      }
-      for (final i in fehlend) {
-        _providerIds.putIfAbsent(i.id, () => <String, dynamic>{});
+    final fehlend = {
+      for (final i in titel)
+        if (i.rawData['ProviderIds'] == null && !_providerIds.containsKey(i.id)) i.id,
+    }.toList();
+    // Nach einem Netzfehler bleiben auch die ausstehenden IDs bis zum Wiederöffnen vorgemerkt.
+    for (final id in fehlend) {
+      _providerIds[id] = const {};
+    }
+    const blockgroesse = 50;
+    for (var start = 0; mounted && start < fehlend.length; start += blockgroesse) {
+      final block = fehlend.sublist(start, math.min(start + blockgroesse, fehlend.length));
+      try {
+        final client = GetIt.instance<MediaServerClientFactory>()
+            .clientForServerOrActive(titel.first.serverId);
+        final antwort = await client.itemsApi.getItems(
+          ids: block, fields: 'ProviderIds', enableUserData: false,
+        );
+        final daten = antwort['Items'] as List? ?? const [];
+        for (final raw in daten.whereType<Map<String, dynamic>>()) {
+          final ids = raw['ProviderIds'];
+          if (ids is Map<String, dynamic>) _providerIds[raw['Id'].toString()] = ids;
+        }
+      } catch (_) {
+        break;
       }
     }
     return [
@@ -93,11 +102,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     final regel = konfig.sammlungen.where((s) => s['name'] == box.name).firstOrNull;
     if (regel == null) return titel.toList()..sort(_nachErscheinung);
     if (regel['sort'] == 'timeline' && mounted) {
-      try {
-        titel = await _mitProviderIds(titel);
-      } catch (_) {
-        // Auch offline bleiben alle vom Detailmodell gelieferten Titel bedienbar.
-      }
+      titel = await _mitProviderIds(titel);
     }
     return aimflixOrdne(titel, regel, konfig.timelines, aimflixFolgeAus(box.rawData));
   }
@@ -109,10 +114,11 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     super.dispose();
   }
 
-  String? _bildUrl(AggregatedItem? titel) {
+  String? _bildUrl(AggregatedItem? titel, double breite) {
     if (titel == null || titel.backdropImageTags.isEmpty) return null;
     return widget.viewModel.imageApi.getBackdropImageUrl(titel.id,
-      maxWidth: 1920, index: 0, tag: titel.backdropImageTags.first);
+      maxWidth: artworkRequestWidth(breite, MediaQuery.devicePixelRatioOf(context), ArtworkShape.landscape),
+      index: 0, tag: titel.backdropImageTags.first);
   }
 
   void _beiFokus(AggregatedItem titel, BuildContext karte, bool letzteZeile) {
@@ -148,7 +154,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     if (!identical(titel, _quelle) || !identical(box, _box)) {
       _quelle = titel;
       _box = box;
-      _sortierung = _ordne(box, titel);
+      _sortierung = _sortierung.then((_) => _ordne(box, titel));
     }
     return ColoredBox(color: _grund, child: FutureBuilder<List<AggregatedItem>>(
       future: _sortierung,
@@ -208,7 +214,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
       Positioned(top: 0, left: 0, right: 0, height: (bildHoehe + leistenUnterkante).roundToDouble(),
         child: ValueListenableBuilder<AggregatedItem?>(
           valueListenable: _bildFokus,
-          builder: (_, fokus, _) => _hintergrund(_bildUrl(fokus ?? startBild)),
+          builder: (_, fokus, _) => _hintergrund(_bildUrl(fokus ?? startBild, platz.maxWidth)),
         ),
       ),
       // Plakate laufen unter der Leiste weich aus, das Bild dahinter bleibt stehen.
@@ -255,7 +261,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
                     key: ValueKey(i.id), titel: i, schrift: schrift,
                     url: i.primaryImageTag == null ? null :
                         widget.viewModel.imageApi.getPrimaryImageUrl(i.id,
-                          maxWidth: (plakatBreite * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                          maxWidth: artworkRequestWidth(plakatBreite, MediaQuery.devicePixelRatioOf(context), ArtworkShape.poster),
                           tag: i.primaryImageTag),
                     start: i.id == _startId, startFokus: widget.initialFocusNode,
                     ersteZeile: gruppe == gruppen.first && index < spalten,

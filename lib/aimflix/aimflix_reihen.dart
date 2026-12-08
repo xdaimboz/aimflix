@@ -26,18 +26,13 @@ class AimflixReihenKonfig {
         Map<String, int>.from(json['grenzen'] as Map),
       );
 
-  static Future<AimflixReihenKonfig> laden() async {
-    final text = await rootBundle.loadString('assets/aimflix/reihen.json');
-    return AimflixReihenKonfig.fromJson(jsonDecode(text) as Map<String, dynamic>);
-  }
-
-  static final _ersteLadung = laden();
+  static final _ersteLadung = rootBundle.loadString('assets/aimflix/reihen.json')
+      .then((text) => AimflixReihenKonfig.fromJson(jsonDecode(text) as Map<String, dynamic>));
+  // Spätere Aufrufer erhalten den Wert in ihrer eigenen Zone.
   static AimflixReihenKonfig? _gespeichert;
+  static Future<AimflixReihenKonfig> laden() async => _gespeichert ??= await _ersteLadung;
 
-  /// Gleichzeitige Sammlungsseiten teilen den Ladevorgang. Spätere Aufrufe
-  /// bekommen die bereits dekodierte Konfiguration.
-  static Future<AimflixReihenKonfig> ausSpeicher() async =>
-      _gespeichert ??= await _ersteLadung;
+  static Future<AimflixReihenKonfig> ausSpeicher() => laden();
 }
 
 List<String> aimflixFolgeAus(Map<String, dynamic>? boxSetRaw) {

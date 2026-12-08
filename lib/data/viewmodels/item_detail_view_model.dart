@@ -6,6 +6,7 @@ import 'package:playback_core/playback_core.dart';
 import 'package:server_core/server_core.dart';
 import 'package:dio/dio.dart';
 
+import '../../aimflix/aimflix_theme.dart' show aimflixThemeAktiv; // aimflix: Laden nach sichtbarer Oberfläche.
 import '../../l10n/current_app_localizations.dart';
 import '../../preference/detail_section_layout.dart';
 import '../../preference/preference_constants.dart';
@@ -1871,6 +1872,7 @@ class ItemDetailViewModel extends ChangeNotifier {
   /// runs against the whole membership. Every title past the first page would
   /// otherwise come back as missing.
   Future<void> _loadBoxSetSeerrItems() async {
+    if (aimflixThemeAktiv) return; // aimflix: Das Raster zeigt nur vorhandene Mitglieder.
     final item = _item;
     if (item == null || item.type != 'BoxSet') return;
     if (!_showMissingCollectionItems) return;
@@ -2008,6 +2010,7 @@ class ItemDetailViewModel extends ChangeNotifier {
   /// Puts [_flattenedIds] in place, either from a saved order or by scanning
   /// the collection, then starts the first page.
   Future<void> _buildPlaylistIndex() async {
+    if (aimflixThemeAktiv) return; // aimflix: Die Sammlung hat keine Wiedergabeliste.
     _playlistIndexBuilding = true;
     notifyListeners();
 
@@ -2323,6 +2326,7 @@ class ItemDetailViewModel extends ChangeNotifier {
   }
 
   Future<void> _loadParentCollection() async {
+    if (aimflixThemeAktiv && _item?.type != 'Trailer') return; // aimflix: Keine Sammlungszeile im Detailkopf.
     final item = _item;
     if (item == null) {
       _parentCollections = const [];
@@ -2526,6 +2530,7 @@ class ItemDetailViewModel extends ChangeNotifier {
   }
 
   Future<void> _loadFeatures() async {
+    if (aimflixThemeAktiv && _item?.type != 'Trailer') return; // aimflix: Keine Extras-Zeile, lokale Trailer lädt der Knopf bei Bedarf.
     final parts = _loadAdditionalParts();
     try {
       final items = await _client.itemsApi.getSpecialFeatures(itemId);
@@ -2610,6 +2615,7 @@ class ItemDetailViewModel extends ChangeNotifier {
   }
 
   Future<void> _loadReviews() async {
+    if (aimflixThemeAktiv) return; // aimflix: Auch bei Seerr-Titeln gibt es keine Kritiken.
     final item = _item;
     final tmdbId = item?.tmdbId;
     if (item == null || tmdbId == null || tmdbId.isEmpty) return;

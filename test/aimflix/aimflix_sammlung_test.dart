@@ -12,6 +12,7 @@ import 'package:moonfin/aimflix/aimflix_sammlung_bild.dart';
 import 'package:moonfin/aimflix/aimflix_sammlung_seite.dart';
 import 'package:moonfin/aimflix/aimflix_theme.dart';
 import 'package:moonfin/data/models/aggregated_item.dart';
+import 'package:moonfin/data/services/background_service.dart';
 import 'package:moonfin/data/services/media_server_client_factory.dart';
 import 'package:moonfin/data/viewmodels/item_detail_view_model.dart';
 import 'package:moonfin/l10n/app_localizations.dart';
@@ -28,15 +29,18 @@ AggregatedItem _item(String id, String type, Map<String, dynamic> fields) =>
     });
 
 class _Bilder extends Fake implements ImageApi {
+  int? backdropBreite;
   @override
   String getLogoImageUrl(String itemId, {int? maxWidth, String? tag}) =>
       File('assets/images/logo_and_text.png').absolute.path;
 
   @override
-  String getBackdropImageUrl(String itemId, {int? maxWidth, int? index, String? tag}) =>
-      File(itemId == 'eins' || itemId == 'Marke'
+  String getBackdropImageUrl(String itemId, {int? maxWidth, int? index, String? tag}) {
+    backdropBreite = maxWidth;
+    return File(itemId == 'eins' || itemId == 'Marke'
           ? 'assets/images/splash.png'
           : 'assets/images/logo_and_text.png').absolute.path;
+  }
 }
 
 class _Modell extends Fake implements ItemDetailViewModel {
@@ -46,9 +50,9 @@ class _Modell extends Fake implements ItemDetailViewModel {
   @override
   final AggregatedItem item;
   @override
-  final List<AggregatedItem> collectionItems;
+  List<AggregatedItem> collectionItems;
   @override
-  final ImageApi imageApi = _Bilder();
+  final _Bilder imageApi = _Bilder();
   int nachgeladen = 0;
   @override
   Future<void> loadMoreCollectionItems() async { nachgeladen++; }
@@ -57,6 +61,22 @@ class _Modell extends Fake implements ItemDetailViewModel {
 class _ClientFactory extends Mock implements MediaServerClientFactory {}
 class _Client extends Mock implements MediaServerClient {}
 class _Items extends Mock implements ItemsApi {}
+
+_Items _registriereApi() {
+  final factory = _ClientFactory();
+  final client = _Client();
+  final api = _Items();
+  when(() => factory.clientForServerOrActive('server')).thenReturn(client);
+  when(() => client.itemsApi).thenReturn(api);
+  GetIt.instance.registerSingleton<MediaServerClientFactory>(factory);
+  addTearDown(() => GetIt.instance.unregister<MediaServerClientFactory>());
+  return api;
+}
+
+class _Hintergrund extends Fake implements BackgroundService {
+  @override
+  List<String> backdropUrlsFor(AggregatedItem item) => item.backdropImageTags;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -148,16 +168,10 @@ void main() {
 
   testWidgets('Der Kopf erscheint vor der Sortierung, Anzahl und Raster danach', (tester) async {
     final antwort = Completer<Map<String, dynamic>>();
-    final factory = _ClientFactory();
-    final client = _Client();
-    final api = _Items();
-    when(() => factory.clientForServerOrActive('server')).thenReturn(client);
-    when(() => client.itemsApi).thenReturn(api);
+    final api = _registriereApi();
     when(() => api.getItems(
       ids: any<List<String>?>(named: 'ids'), fields: 'ProviderIds', enableUserData: false,
     )).thenAnswer((_) => antwort.future);
-    GetIt.instance.registerSingleton<MediaServerClientFactory>(factory);
-    addTearDown(() => GetIt.instance.unregister<MediaServerClientFactory>());
 
     final box = _item('Marvel Cinematic Universe', 'BoxSet', {});
     await zeigen(tester, _Modell(box, [_item('Film', 'Movie', {})]), wartet: true);
@@ -171,6 +185,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 Film'), findsOneWidget);
     expect(find.text('Film'), findsOneWidget);
+  });
+
+  testWidgets('120 fehlende IDs werden blockweise für die Timeline zusammengeführt', (tester) async {
+    final api = _registriereApi();
+    final bloecke = <List<String>>[];
+    when(() => api.getItems(
+      ids: any<List<String>?>(named: 'ids'), fields: 'ProviderIds', enableUserData: false,
+    )).thenAnswer((aufruf) async {
+      final ids = aufruf.namedArguments[#ids] as List<String>;
+      bloecke.add(ids);
+      return {'Items': [
+        for (final id in ids)
+          {'Id': id, 'ProviderIds': {'Tmdb': {'119': '1771', '60': '1726'}[id] ?? '0'}},
+      ]};
+    });
+    final filme = [for (var i = 0; i < 120; i++) _item('$i', 'Movie', {})];
+    await zeigen(tester, _Modell(_item('Marvel Cinematic Universe', 'BoxSet', {}), filme));
+    expect(bloecke.map((b) => b.length), [50, 50, 20]);
+    expect(bloecke.expand((b) => b), filme.map((f) => f.id));
+    expect(find.text('120 Filme'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('119')).dx, lessThan(tester.getTopLeft(find.text('60')).dx));
+    expect(tester.getTopLeft(find.text('60')).dx, lessThan(tester.getTopLeft(find.text('0')).dx));
+  });
+
+  testWidgets('Bei 120 fehlenden IDs stoppt der erste Fehler die weiteren Blöcke', (tester) async {
+    final api = _registriereApi();
+    final abrufe = <List<String>>[];
+    when(() => api.getItems(
+      ids: any<List<String>?>(named: 'ids'), fields: 'ProviderIds', enableUserData: false,
+    )).thenAnswer((aufruf) async {
+      abrufe.add(aufruf.namedArguments[#ids] as List<String>);
+      throw const SocketException('offline');
+    });
+    final filme = [for (var i = 0; i < 120; i++) _item('$i', 'Movie', {})];
+    final ersterBlock = [for (var i = 0; i < 50; i++) '$i'];
+    final modell = _Modell(_item('Marvel Cinematic Universe', 'BoxSet', {}), filme);
+    await zeigen(tester, modell);
+    expect(abrufe, [ersterBlock]);
+    modell.collectionItems = [...filme, _item('neu', 'Movie', {})];
+    tester.element(find.byType(AimflixSammlungSeite)).markNeedsBuild();
+    await tester.pumpAndSettle();
+    expect(find.text('121 Filme'), findsOneWidget);
+    expect(abrufe, [ersterBlock, ['neu']]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await zeigen(tester, modell);
+    expect(abrufe, [ersterBlock, ['neu'], ersterBlock]);
+  });
+
+  test('Sammlungsbild begrenzt die Suche und versucht einen Netzfehler erneut', () async {
+    final api = _registriereApi();
+    final limits = <int?>[];
+    when(() => api.getItems(parentId: 'Box', limit: any(named: 'limit'), fields: '',
+      enableImageTypes: 'Backdrop', imageTypeLimit: 1,
+      enableTotalRecordCount: false, enableUserData: false,
+    )).thenAnswer((aufruf) async {
+      limits.add(aufruf.namedArguments[#limit] as int?);
+      if (limits.length == 1) throw const SocketException('offline');
+      return {'Items': [
+        {'Id': 'ohne'},
+        {'Id': 'Film', 'BackdropImageTags': ['bild']},
+      ]};
+    });
+    final bild = AimflixSammlungBild();
+    final angezeigt = <String?>[];
+    for (var i = 0; i < 3; i++) {
+      await bild.zeige(_item('Box', 'BoxSet', {}), hintergrund: _Hintergrund(),
+          aktuell: () => true, vorschau: angezeigt.add);
+    }
+    expect(angezeigt, [null, 'bild', 'bild']);
+    expect(limits, [8, 8]);
   });
 
   testWidgets('Erscheinungsjahr, verzögerter Bildwechsel und OK auf dem fokussierten Film', (tester) async {
@@ -244,6 +328,10 @@ void main() {
         .whereType<LinearGradient>().where((g) => g.begin == Alignment.topCenter), isEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     expect(hoch, 1);
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1.5;
+    await tester.pumpAndSettle();
+    expect(modell.imageApi.backdropBreite, 1680);
   });
 
   test('Auswahl überspringt Titel ohne Bild und speichert auch leere Ergebnisse', () async {

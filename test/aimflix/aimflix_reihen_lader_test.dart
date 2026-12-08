@@ -7,9 +7,9 @@ import 'package:moonfin/data/models/home_row.dart';
 import 'package:server_core/server_core.dart' as server;
 
 class _Items extends Fake implements server.ItemsApi {
-  final boxen = <Map<String, dynamic>>[];
-  final inhalte = <String, List<Map<String, dynamic>>>{};
-  final abfragen = <Map<Symbol, dynamic>>[];
+  final List<Map<String, dynamic>> boxen = [];
+  final Map<String, List<Map<String, dynamic>>> inhalte = {};
+  final List<Map<Symbol, dynamic>> abfragen = [];
   String? defekt;
 
   @override
@@ -24,7 +24,9 @@ class _Items extends Fake implements server.ItemsApi {
       return Future<Map<String, dynamic>>.error(StateError('Sammlung offline'));
     }
     return Future.value(<String, dynamic>{
-      'Items': parent == null ? boxen : inhalte[parent]!,
+      'Items': (parent == null ? boxen : inhalte[parent]!)
+          .skip(argumente[#startIndex] as int? ?? 0)
+          .take(argumente[#limit] as int).toList(),
     });
   }
 }
@@ -32,7 +34,7 @@ class _Items extends Fake implements server.ItemsApi {
 class _Bilder extends Fake implements server.ImageApi {
   @override
   String getLogoImageUrl(String itemId, {int? maxWidth, String? tag}) =>
-      '/Items/$itemId/Images/Logo?tag=$tag';
+      '/Items/$itemId/Images/Logo?tag=$tag&maxWidth=$maxWidth';
 }
 
 class _Client extends Fake implements server.MediaServerClient {
@@ -81,17 +83,24 @@ void main() {
     expect(boxen[#includeItemTypes], ['BoxSet']);
     expect(boxen[#recursive], isTrue);
     expect(boxen[#fields], 'ProviderIds');
-    expect(boxen[#limit], 500);
+    expect(boxen[#limit], 40);
+    expect(boxen[#enableImageTypes], 'Logo');
+    expect(boxen[#enableUserData], isFalse);
+    expect(boxen[#enableTotalRecordCount], isFalse);
     final inhalte = abfragen.where((q) => q[#parentId] != null);
     final marken = konfig.sammlungen.where((s) => s['gruppe'] == 'marke');
     expect(marken.length, 8);
     expect(inhalte.map((q) => q[#parentId]),
         unorderedEquals(marken.map((s) => 'box-${s['name']}')));
     for (final q in inhalte) {
-      expect(q[#limit], 300);
+      final lokalSortiert = ['box-$mcu', 'box-Star Wars', 'box-xdaimboz empfiehlt']
+          .contains(q[#parentId]);
+      expect(q[#limit], lokalSortiert ? 300 : 40, reason: '${q[#parentId]}');
       expect((q[#fields] as String).split(','),
           unorderedEquals(['ProviderIds', 'ProductionYear', 'SortName']));
     }
+    expect(inhalte.singleWhere((q) => q[#parentId] == 'box-Pixar')[#sortBy],
+        'ProductionYear,SortName');
   });
 
   test('Reihen, Inhalte und Kacheln folgen ihrer jeweiligen Vorgabe', () async {
@@ -113,7 +122,7 @@ void main() {
         ['Disney', 'Pixar', 'Marvel', 'Star Wars', 'Studio Ghibli', '007']);
     final disney = daten.kacheln.first;
     expect(disney.sammlungId, 'box-Disney');
-    expect(disney.logoUrl, '/Items/box-Disney/Images/Logo?tag=tag1');
+    expect(disney.logoUrl, '/Items/box-Disney/Images/Logo?tag=tag1&maxWidth=240');
     expect(disney.farben, [const Color(0xFF050F33), const Color(0xFF1B4AA8)]);
     expect(disney.weiss, isTrue);
     expect(daten.kacheln[1].logoUrl, isNull);
@@ -133,6 +142,16 @@ void main() {
         ['Marvel', 'Star Wars', 'Studio Ghibli', '007']);
   });
 
+  test('Konfigurierte Sammlungen hinter der ersten Indexseite bleiben erreichbar', () async {
+    client.itemsApi.boxen.insertAll(0, [
+      for (var i = 0; i < 40; i++) {'Id': 'xyz-$i', 'Name': 'Andere $i'},
+    ]);
+    final daten = await lader.laden();
+    expect(daten.reihen, hasLength(8));
+    expect(daten.kacheln, hasLength(6));
+    expect(client.itemsApi.abfragen.where((q) => q[#startIndex] == 40), hasLength(1));
+  });
+
   test('Eine vorhandene leere Sammlung hat weiterhin eine Kachel', () async {
     client.itemsApi.inhalte['box-Disney'] = [];
     final daten = await lader.laden();
@@ -142,5 +161,7 @@ void main() {
     final genreIds = genres.map((s) => 'box-${s['name']}').toSet();
     final geladen = client.itemsApi.abfragen.map((q) => q[#parentId]).where(genreIds.contains);
     expect(geladen, ['box-Abenteuer']);
+    final genre = client.itemsApi.abfragen.singleWhere((q) => q[#parentId] == 'box-Abenteuer');
+    expect(genre[#sortOrder], 'Descending,Ascending');
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:server_core/server_core.dart';
 
 class AimflixBannerTitel {
@@ -83,10 +84,18 @@ Future<AimflixBanner?> aimflixBannerLaden(
     if (antwort.statusCode != 200 || daten == null) return null;
     final items = daten['items'];
     if (items is! List || items.isEmpty) return null;
-    final titel = items.cast<Map<String, dynamic>>().map(AimflixBannerTitel.fromJson);
+    final titel = <AimflixBannerTitel>[];
+    for (final (index, item) in items.indexed) {
+      try {
+        titel.add(AimflixBannerTitel.fromJson(item as Map<String, dynamic>));
+      } catch (_) {
+        debugPrint('aimflix: Featured-Eintrag an Position $index ist ungültig.');
+      }
+    }
+    if (titel.isEmpty) return null;
     final ms = (daten['autoplayInterval'] as num?)?.toInt();
     return AimflixBanner(
-      titel: titel.toList(growable: false),
+      titel: titel,
       autoplay: daten['autoplay'] == true,
       intervall: ms != null && ms > 0
           ? Duration(milliseconds: math.max(3000, ms))

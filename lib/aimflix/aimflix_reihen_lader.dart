@@ -6,6 +6,7 @@ import 'package:server_core/server_core.dart';
 
 import '../data/models/aggregated_item.dart';
 import '../data/models/home_row.dart';
+import '../data/services/user_data_sync.dart';
 import '../data/utils/blocked_ratings.dart';
 import '../data/utils/bounded_concurrency.dart';
 import 'aimflix_featured.dart';
@@ -49,21 +50,41 @@ class AimflixStartSpeicher {
   String? _sitzung;
   int _generation = 0;
   DateTime? _letzterErfolg;
-  bool _hatReihendaten = false;
+  List<HomeRow> _reihen = const [];
   bool _laedt = false;
   bool get laedt => _laedt;
   String? get sitzung => _sitzung;
 
   AimflixStartSpeicher(this._setReihen, this._ladestandGeaendert, {
-    DateTime Function() jetzt = DateTime.now,
-  }) : _jetzt = jetzt;
+    this._jetzt = DateTime.now,
+  }) {
+    userDataSync.addListener(_nutzerdatenAbgleichen);
+  }
+
+  List<HomeRow> _mitNutzerdaten(List<HomeRow> reihen) {
+    List<HomeRow>? neu;
+    for (final (i, reihe) in reihen.indexed) {
+      final items = userDataSync.applyAll(reihe.items);
+      if (identical(items, reihe.items)) continue;
+      neu ??= reihen.toList();
+      neu[i] = reihe.copyWith(items: items);
+    }
+    return neu ?? reihen;
+  }
+
+  void _nutzerdatenAbgleichen() {
+    final neu = _mitNutzerdaten(_reihen);
+    if (identical(neu, _reihen)) return;
+    _reihen = neu;
+    _setReihen(neu);
+  }
 
   void wechsleSitzung(String? schluessel) {
     if (_sitzung == schluessel) return;
     _sitzung = schluessel;
     _generation++;
     _letzterErfolg = null;
-    _hatReihendaten = false;
+    _reihen = const [];
     _laedt = false;
     banner.value = null;
     kacheln.value = const [];
@@ -72,33 +93,36 @@ class AimflixStartSpeicher {
   }
 
   Future<void> laden({
+    bool erzwingen = false,
     required Future<AimflixBanner?> Function() ladeBanner,
     required Future<AimflixStartDaten?> Function() ladeReihen,
     required bool Function() nochAktuell,
   }) async {
     final erfolg = _letzterErfolg;
-    if (_sitzung == null || _laedt ||
-        (erfolg != null && _jetzt().difference(erfolg) <= const Duration(minutes: 10))) {
-      return;
-    }
-    final generation = _generation;
+    final frisch = erfolg != null && _jetzt().difference(erfolg) <= const Duration(minutes: 10);
+    if (_sitzung == null || (!erzwingen && (_laedt || frisch))) return;
+    final generation = ++_generation;
     bool aktuell() => generation == _generation && nochAktuell();
+    _letzterErfolg = null;
     _laedt = true;
     _ladestandGeaendert();
     try {
-      await Future.wait<void>([
+      final geladen = await Future.wait<bool>([
         ladeBanner().then((neu) {
-          if (neu != null && aktuell()) banner.value = neu;
+          if (neu == null || neu.titel.isEmpty || !aktuell()) return false;
+          banner.value = neu;
+          return true;
         }),
         ladeReihen().then((daten) {
-          if (daten == null || !aktuell()) return;
-          if (!daten.vollstaendig && _hatReihendaten) return;
-          if (daten.vollstaendig) _letzterErfolg = _jetzt();
-          _hatReihendaten = daten.reihen.isNotEmpty || daten.kacheln.isNotEmpty;
+          if (daten == null || !aktuell()) return false;
+          if (!daten.vollstaendig && (_reihen.isNotEmpty || kacheln.value.isNotEmpty)) return false;
+          _reihen = _mitNutzerdaten(daten.reihen);
           kacheln.value = daten.kacheln;
-          _setReihen(daten.reihen);
+          _setReihen(_reihen);
+          return daten.vollstaendig;
         }),
       ]);
+      if (aktuell() && !geladen.contains(false)) _letzterErfolg = _jetzt();
     } catch (_) {
       // Jede Quelle veröffentlicht nur ihre erfolgreiche Antwort.
     } finally {
@@ -111,6 +135,7 @@ class AimflixStartSpeicher {
 
   void dispose() {
     _generation++;
+    userDataSync.removeListener(_nutzerdatenAbgleichen);
     banner.dispose();
     kacheln.dispose();
   }
@@ -140,13 +165,23 @@ class AimflixReihenLader {
 
   Future<AimflixStartDaten> laden() async {
     final api = _client.itemsApi;
-    final boxen = _items(await api.getItems(
-      recursive: true,
-      includeItemTypes: ['BoxSet'],
-      fields: 'ProviderIds',
-      limit: 500,
-    ));
-    final nachName = {for (final box in boxen) box.name: box};
+    final gesucht = {
+      for (final s in _konfig.sammlungen) s['name'] as String,
+      for (final k in _konfig.kacheln) k['sammlung'] as String,
+    };
+    final nachName = <String, AggregatedItem>{};
+    const seite = 40;
+    for (var start = 0; nachName.length < gesucht.length; start += seite) {
+      final antwort = await api.getItems(
+        recursive: true, includeItemTypes: ['BoxSet'], fields: 'ProviderIds',
+        enableImageTypes: 'Logo', enableUserData: false, enableTotalRecordCount: false,
+        startIndex: start, limit: seite,
+      );
+      for (final box in _items(antwort)) {
+        if (gesucht.contains(box.name)) nachName[box.name] = box;
+      }
+      if (((antwort['Items'] as List?)?.length ?? 0) < seite) break;
+    }
     var vollstaendig = true;
 
     Future<_Eintrag?> ladeSammlung(Map<String, dynamic> sammlung) async {
@@ -154,10 +189,16 @@ class AimflixReihenLader {
       final box = nachName[name];
       if (box == null) return null;
       try {
+        final sortierung = sammlung['sort'];
+        final nachJahr = sortierung == 'neu' || sortierung == 'jahr';
         final antwort = await api.getItems(
           parentId: box.id,
           fields: 'ProviderIds,ProductionYear,SortName',
-          limit: 300,
+          sortBy: nachJahr ? 'ProductionYear,SortName' : null,
+          sortOrder: sortierung == 'neu' ? 'Descending,Ascending' : null,
+          enableTotalRecordCount: false,
+          // shortcut: Lokale Sortierung erfasst 300 Titel, bei größeren Sammlungen vor dem Sortieren nachladen.
+          limit: nachJahr ? 40 : 300,
         );
         final items = aimflixOrdne(
           _items(antwort),
@@ -229,7 +270,7 @@ class AimflixReihenLader {
       sammlungId: box.id,
       logoUrl: tag == null || tag.isEmpty
           ? null
-          : _client.imageApi.getLogoImageUrl(box.id, tag: tag),
+          : _client.imageApi.getLogoImageUrl(box.id, maxWidth: 240, tag: tag),
       farben: [
         for (final hex in (kachel['farben'] as List).cast<String>())
           Color(0xFF000000 | int.parse(hex.substring(1), radix: 16)),

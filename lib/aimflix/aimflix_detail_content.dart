@@ -12,6 +12,7 @@ import '../ui/widgets/focus/focusable_wrapper.dart';
 import '../ui/widgets/offline_aware_image.dart';
 import '../ui/widgets/seerr/seerr_image_urls.dart';
 import '../ui/widgets/top_toolbar.dart';
+import '../util/artwork_request_size.dart';
 import '../util/clock_format.dart';
 import '../util/language_codes.dart';
 import '../util/language_matching.dart';
@@ -157,7 +158,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     } else if (tag != null) {
       url = widget.viewModel.imageApi.getPrimaryImageUrl(
         imageId,
-        maxWidth: (width * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        maxWidth: artworkRequestWidth(width, MediaQuery.devicePixelRatioOf(context), ArtworkShape.poster),
         tag: tag,
       );
     }

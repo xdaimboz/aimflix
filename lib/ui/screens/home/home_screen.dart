@@ -28,6 +28,7 @@ import '../../../aimflix/aimflix_theme.dart';
 // aimflix: Featured-Banner und Kacheln belegen gemeinsam den ersten Listenplatz.
 import '../../../aimflix/aimflix_featured.dart';
 import '../../../aimflix/aimflix_start_kopf.dart';
+import '../../theme/app_theme_controller.dart'; // aimflix: Auf das tatsächlich angewendete Theme reagieren.
 
 import '../../../data/models/aggregated_item.dart';
 import '../../../data/models/aggregated_library.dart';
@@ -203,12 +204,18 @@ class _HomeShellState extends State<_HomeShell>
 
   // aimflix: Sanfte Home-Reloads nutzen den Speicher der aktuellen Sitzung.
   bool _aimflixHomeLaedt = false;
+  bool _aimflixThemeWarAktiv = aimflixThemeAktiv; // aimflix: Ein Theme-Wechsel braucht neue Bannerdaten.
 
-  void _onAimflixHomeLoad() {
+  // aimflix: Nutzeraktionen dürfen einen laufenden oder gedrosselten Abruf ablösen.
+  void _onAimflixHomeLoad({bool erzwingen = false}) {
     final neuerLauf = _viewModel.isLoading && !_aimflixHomeLaedt;
     _aimflixHomeLaedt = _viewModel.isLoading;
     final start = _viewModel.aimflixStart;
-    if (start.sitzung == null && (!aimflixThemeAktiv || !_aimflixHomeLaedt)) return;
+    if (!aimflixThemeAktiv) {
+      if (start.sitzung != null) start.wechsleSitzung(null);
+      return;
+    }
+    if (start.sitzung == null && !_aimflixHomeLaedt && !erzwingen) return;
     final di = GetIt.instance;
     if (!di.isRegistered<MediaServerClient>()) {
       start.wechsleSitzung(null);
@@ -224,10 +231,12 @@ class _HomeShellState extends State<_HomeShell>
     final factory = di<MediaServerClientFactory>();
     final serverId = factory.serverIdOf(client);
     final profilId = clientProfileId(client);
-    final schluessel = '$serverId|$userId|${profilId ?? ''}';
-    if (!neuerLauf && start.sitzung == schluessel) return;
+    // aimflix: Auch nach einem Neuaufbau dürfen alte Jugendschutzdaten nicht erscheinen.
+    final gesperrt = _userPrefs.get(UserPreferences.blockedParentalRatings);
+    final schluessel = '$serverId|$userId|${profilId ?? ''}|$gesperrt';
+    if (!erzwingen && !neuerLauf && start.sitzung == schluessel) return;
     start.wechsleSitzung(schluessel);
-    if (!aimflixThemeAktiv || !_aimflixHomeLaedt) return;
+    if (!_aimflixHomeLaedt && !erzwingen) return;
 
     // aimflix: Auch während eines Profilwechsels dürfen nur passende Antworten ankommen.
     bool nochAktuell() =>
@@ -238,6 +247,7 @@ class _HomeShellState extends State<_HomeShell>
         factory.serverIdOf(client) == serverId &&
         clientProfileId(client) == profilId;
     unawaited(start.laden(
+      erzwingen: erzwingen, // aimflix: Nur ein ausdrücklicher Neuladevorgang verdrängt die Drossel.
       nochAktuell: nochAktuell,
       ladeBanner: () => aimflixBannerLaden(client),
       ladeReihen: () async {
@@ -301,6 +311,7 @@ class _HomeShellState extends State<_HomeShell>
     homeRefreshBus.addListener(_onHomeRefreshRequested);
     userDataSync.addListener(_onUserDataChanged);
     if (homeRefreshBus.consumePending()) {
+      if (aimflixThemeAktiv) _onAimflixHomeLoad(erzwingen: true); // aimflix: Startseite aus der Leiste geöffnet.
       _viewModel.refresh(preserveExisting: true);
     }
     _backgroundSub = _backgroundService.backgroundStream.listen((url) {
@@ -390,6 +401,19 @@ class _HomeShellState extends State<_HomeShell>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
+    // aimflix: Theme-Wechsel und Rückkehr per Startknopf erreichen auch eine erhaltene Home-Route.
+    context.dependOnInheritedWidgetOfExactType<AppThemeScope>();
+    final themeWechsel = _aimflixThemeWarAktiv != aimflixThemeAktiv;
+    final startknopf = aimflixThemeAktiv && route?.isCurrent == true && homeRefreshBus.consumePending();
+    if (themeWechsel || startknopf) {
+      _aimflixThemeWarAktiv = aimflixThemeAktiv;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _onAimflixHomeLoad(erzwingen: true);
+        if (startknopf) unawaited(_viewModel.refresh(preserveExisting: true)); // aimflix: Der Startknopf aktualisiert auch Moonfins Reihen.
+        if (themeWechsel) unawaited(_viewModel.mediaBarViewModel.load(force: true));
+      });
+    }
     if (route == null || route == _observedRoute) return;
     if (_observedRoute != null) {
       routeLifecycleObserver.unsubscribe(this);
@@ -460,8 +484,11 @@ class _HomeShellState extends State<_HomeShell>
 
   void _onHomeRefreshRequested() {
     if (!mounted) return;
+    // aimflix: Der aktive Startknopf fordert ein frisches Banner an.
+    final neuerKopf = homeRefreshBus.consumeNewMediaBar();
+    if (neuerKopf && aimflixThemeAktiv) _onAimflixHomeLoad(erzwingen: true);
     _viewModel.refresh(
-      newMediaBar: homeRefreshBus.consumeNewMediaBar(),
+      newMediaBar: neuerKopf, // aimflix: Dasselbe Ereignis an Moonfin weitergeben.
       newSectionsOnly: homeRefreshBus.consumeNewSectionsOnly(),
     );
   }
@@ -490,6 +517,10 @@ class _HomeShellState extends State<_HomeShell>
     final currentBlocked = _userPrefs.get(
       UserPreferences.blockedParentalRatings,
     );
+    // aimflix: Geänderte Sperren wirken auch bei einem laufenden Abruf.
+    if (aimflixThemeAktiv && currentBlocked != _lastBlockedParentalRatings) {
+      _onAimflixHomeLoad(erzwingen: true);
+    }
     final currentHiddenCW = _userPrefs.get(UserPreferences.hiddenContinueWatchingItems);
     final currentHiddenNU = _userPrefs.get(UserPreferences.hiddenNextUpSeries);
     final currentMerge = _userPrefs.get(UserPreferences.mergeRadarrSonarrCalendars);
@@ -739,9 +770,7 @@ class _HomeShellState extends State<_HomeShell>
                   const HomeGradientScrim(),
                   ], // aimflix: Beide Moonfin-Schichten gehören zusammen.
                   Positioned.fill(
-                    // aimflix: Gescrollte Reihen laufen unter der durchsichtigen Leiste weich aus.
-                    child: aimflixReihenAusblenden(oben: _isScrolledToTopNotifier, child:
-                    _ContentRows(
+                    child: _ContentRows(
                       key: _contentRowsKey,
                       viewModel: _viewModel,
                       mediaBarViewModel: _viewModel.mediaBarViewModel,
@@ -756,8 +785,8 @@ class _HomeShellState extends State<_HomeShell>
                         }
                       },
                     ),
-                    ), // aimflix: Ende des Ausblendens.
                   ),
+                  if (aimflixThemeAktiv) aimflixReihenVerlauf(_isScrolledToTopNotifier), // aimflix: Nur den Leistenstreifen übermalen.
                   if (seasonalEffect != UserPreferences.seasonalNone)
                     Positioned.fill(
                       child: ValueListenableBuilder<int>(
@@ -5138,6 +5167,9 @@ class _ContentRowsState extends State<_ContentRows>
                                   kacheln: kacheln,
                                   abspielenFokus: _aimflixAbspielenFokus,
                                   onHoch: NavigationLayout.focusNavbar,
+                                  // aimflix: Beide Sichtbarkeitssignale pausieren den Bannerwechsel.
+                                  oben: widget.isScrolledToTopNotifier,
+                                  bildschirmschoner: _screensaverVisible,
                                   // aimflix: Laufende Markierungen gehören zum angezeigten Profil.
                                   key: ValueKey(widget.viewModel.aimflixStart.sitzung),
                                 ),

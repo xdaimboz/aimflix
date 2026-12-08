@@ -157,4 +157,15 @@ void main() {
     adapter.antwort['items'] = [];
     expect(await laden(), isNull);
   });
+
+  test('Ein defekter Eintrag lässt die beiden gültigen Titel stehen', () async {
+    adapter.antwort['items'] = [
+      {'id': 'a', 'name': 'Erster Film'},
+      {'id': 'kaputt', 'name': 7},
+      {'id': 'b', 'name': 'Zweiter Film'},
+    ];
+    expect((await laden())!.titel.map((t) => t.id), ['a', 'b']);
+    adapter.antwort['items'] = [null];
+    expect(await laden(), isNull);
+  });
 }

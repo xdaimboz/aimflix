@@ -15,6 +15,7 @@ import 'package:moonfin/auth/repositories/user_repository.dart';
 import 'package:moonfin/data/repositories/item_mutation_repository.dart';
 import 'package:moonfin/data/repositories/mdblist_repository.dart';
 import 'package:moonfin/data/repositories/offline_repository.dart';
+import 'package:moonfin/data/repositories/seerr_repository.dart';
 import 'package:moonfin/data/repositories/tmdb_repository.dart';
 import 'package:moonfin/data/services/plugin_sync_service.dart';
 import 'package:moonfin/data/services/row_data_source.dart';
@@ -45,6 +46,8 @@ class _Library extends Mock implements UserLibraryApi {}
 class _Images extends Mock implements ImageApi {}
 
 class _Plugins extends Mock implements PluginSyncService {}
+
+class _Seerr extends Mock implements SeerrRepository {}
 
 class _Session extends Mock implements SessionRepository {}
 
@@ -190,6 +193,64 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    for (final aimflix in [true, false]) {
+      test('Film und Sammlung laden die Daten des Themes (aimflix=$aimflix)', () async {
+        if (!aimflix) ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+        final abrufe = <String>[];
+        final serie = {'Id': 's', 'Type': 'Series', 'Name': 'Serie'};
+        final seerr = _Seerr();
+        when(() => seerr.ensureInitialized()).thenAnswer((_) async {});
+        GetIt.instance.registerLazySingletonAsync<SeerrRepository>(() async => seerr);
+        final plugins = GetIt.instance<PluginSyncService>();
+        when(() => plugins.collectionOrderSupported(client)).thenReturn(false);
+        when(() => items.getAncestors('Movie')).thenAnswer((_) async => []);
+        when(() => items.getItems(includeItemTypes: ['BoxSet'], recursive: true,
+          sortBy: 'SortName', fields: 'BasicSyncInfo,PrimaryImageAspectRatio,ImageTags,ProviderIds',
+          startIndex: 0, limit: 200, enableTotalRecordCount: true,
+        )).thenAnswer((_) async {
+          abrufe.add('Sammlungssuche');
+          return {'Items': []};
+        });
+        when(() => items.getItems(parentId: 'BoxSet', startIndex: 0,
+          limit: any(named: 'limit'), fields: 'PrimaryImageAspectRatio,BasicSyncInfo,People',
+        )).thenAnswer((_) async => {'Items': [serie], 'TotalRecordCount': 1});
+        when(() => items.getItems(parentId: 'BoxSet', fields: 'ProviderIds')).thenAnswer((_) async {
+          abrufe.add('Seerr');
+          return {'Items': []};
+        });
+        when(() => items.getItems(parentId: 'BoxSet', limit: any(named: 'limit'),
+          fields: 'BasicSyncInfo',
+        )).thenAnswer((_) async {
+          abrufe.add('Index');
+          return {'Items': [serie]};
+        });
+        when(() => items.getEpisodes('s')).thenAnswer((_) async {
+          abrufe.add('Folgen');
+          return {'Items': [{'Id': 'e', 'Type': 'Episode'}]};
+        });
+        when(() => items.getSpecialFeatures('Movie')).thenAnswer((_) async {
+          abrufe.add('Extras');
+          return [];
+        });
+        for (final typ in ['Movie', 'BoxSet']) {
+          when(() => plugins.seerrAvailable).thenReturn(typ == 'BoxSet');
+          when(() => items.getItem(typ, mediaSourceId: any(named: 'mediaSourceId')))
+              .thenAnswer((_) async => {'Id': typ, 'Type': typ});
+          final tmdb = TmdbRepository(client);
+          final vm = ItemDetailViewModel(itemId: typ, client: client,
+              mutations: ItemMutationRepository(client),
+              mdbListRepository: MdbListRepository(client, tmdb), tmdbRepository: tmdb);
+          addTearDown(vm.dispose);
+          await vm.load();
+          await pumpEventQueue();
+          expect(vm.actionsSettled, isTrue);
+          if (typ == 'BoxSet') expect(vm.collectionItems.map((i) => i.id), ['s']);
+        }
+        expect(abrufe, unorderedEquals(aimflix ? <String>[] :
+            ['Sammlungssuche', 'Extras', 'Index', 'Folgen', 'Seerr']));
+      });
     }
 
     const film = {
@@ -367,8 +428,13 @@ void main() {
     for (final type in ['Season', 'Episode']) {
       testWidgets('$type zeigt nur die Folgen der aktuellen Staffel', (tester) async {
         final seasonId = type == 'Season' ? 'film' : 'staffel2';
+        final images = client.imageApi;
+        when(() => images.getPrimaryImageUrl('s2e1', maxWidth: any(named: 'maxWidth'), tag: 'folge'))
+            .thenReturn(File('assets/images/splash.png').absolute.path);
         when(() => items.getEpisodes('serie', seasonId: seasonId, fields: any(named: 'fields')))
-            .thenAnswer((_) async => {'Items': [episode(2)]});
+            .thenAnswer((_) async => {'Items': [
+              {...episode(2), if (type == 'Episode') 'ImageTags': {'Primary': 'folge'}},
+            ]});
         when(() => items.getEpisodes('serie', fields: any(named: 'fields')))
             .thenAnswer((_) async => {'Items': [episode(1), episode(2)]});
         await show(tester, {
@@ -378,6 +444,13 @@ void main() {
         expect(find.byType(NouveauSeasonSelector), findsNothing);
         expect(find.textContaining('Auftakt 2'), findsWidgets);
         expect(find.textContaining('Auftakt 1'), findsNothing);
+        if (type == 'Episode') {
+          tester.view.devicePixelRatio = 2;
+          tester.view.physicalSize = const Size(2560, 1440);
+          await tester.pumpAndSettle();
+          verify(() => images.getPrimaryImageUrl('s2e1', maxWidth: 720, tag: 'folge'))
+              .called(greaterThan(0));
+        }
       });
     }
 

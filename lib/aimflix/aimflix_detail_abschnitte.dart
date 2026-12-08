@@ -13,6 +13,7 @@ import '../ui/screens/detail/nouveau/discovery/nouveau_discovery_section.dart';
 import '../ui/screens/detail/nouveau/episodes/nouveau_episodes_section.dart';
 import '../ui/screens/detail/nouveau/people/nouveau_people_section.dart';
 import '../ui/widgets/focus/locked_focus_row.dart';
+import '../util/artwork_request_size.dart';
 import '../util/item_watch_state.dart';
 
 class AimflixDetailAbschnitte extends StatefulWidget {
@@ -142,6 +143,7 @@ class AimflixDetailAbschnitteState extends State<AimflixDetailAbschnitte> {
   Widget _siblingRail(AggregatedItem current, List<AggregatedItem> episodes) {
     return LayoutBuilder(builder: (context, room) {
       final width = (room.maxWidth / 4.5).clamp(150.0, 310.0);
+      final bildBreite = artworkRequestWidth(width, MediaQuery.devicePixelRatioOf(context), ArtworkShape.landscape);
       final fontSize = MinimalistEpisodeCard.titleFontSize(width);
       final lineHeight = MediaQuery.textScalerOf(context).scale(fontSize) *
           MinimalistEpisodeCard.titleLineHeight;
@@ -167,7 +169,7 @@ class AimflixDetailAbschnitteState extends State<AimflixDetailAbschnitte> {
           return MinimalistEpisodeCard(
             episode: episode,
             imageUrl: tag == null ? null : _vm.imageApi.getPrimaryImageUrl(
-              episode.id, maxWidth: width.ceil(), tag: tag,
+              episode.id, maxWidth: bildBreite, tag: tag,
             ),
             width: width,
             isFocused: focused,

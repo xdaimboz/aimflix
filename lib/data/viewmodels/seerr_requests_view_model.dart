@@ -147,7 +147,23 @@ class SeerrRequestsViewModel extends ChangeNotifier {
   /// How many queue reads each title has started, keyed like the queues.
   final Map<String, int> _arrQueueFetches = {};
 
-  SeerrRequestsViewModel(this._repo, [this._prefs]);
+  final bool Function()? _pageActive; // aimflix: Sichtbarkeit beim Abschluss laufender Abrufe prüfen.
+  SeerrRequestsViewModel(this._repo, [this._prefs]) : _pageActive = null; // aimflix: Moonfin taktet selbst.
+
+  // aimflix: Die Seite teilt Sitzung und Takt zwischen ihren festen Filtern.
+  SeerrRequestsViewModel.forPage(this._repo, SeerrUser user, SeerrRequestFilter filter, bool Function() active)
+      : _prefs = null, _pageActive = active {
+    _state = SeerrRequestsState(currentUser: user, filter: filter);
+  }
+
+  bool get _pageInactive => _pageActive != null && (_isDisposed || !_pageActive()); // aimflix: Verdeckte oder geschlossene Seite.
+
+  // aimflix: Der Seitentakt fragt nur laufende Downloads ab.
+  Future<bool> pollVisibleDownloads() async {
+    if (_pageInactive || _state.isLoadingMore || !_hasActiveDownloads) return false;
+    await _pollDownloads();
+    return true;
+  }
 
   @override
   void notifyListeners() {
@@ -187,6 +203,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
   /// Keep a refresh timer running only while something is downloading, so the
   /// progress bars advance without the user pulling to refresh.
   void _syncDownloadPolling() {
+    if (_pageActive != null) return; // aimflix: Die sichtbare Seite hat einen gemeinsamen Timer.
     // A fetch that lands after the screen closed must not start a new timer.
     if (_isDisposed) return;
     if (_hasActiveDownloads) {
@@ -243,6 +260,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
         limit: _pageSize,
         offset: 0,
       );
+      if (_pageInactive) return; // aimflix: Keine weiteren Queue-Abrufe hinter einem Dialog.
       final fresh = {for (final r in response.results) r.id: r};
       var changed = false;
       final requests = _state.requests.map((r) {
@@ -261,6 +279,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
       await _loadArrQueues(_state.requests.where(_isWatched).toList());
     } catch (_) {
       // Leave the list as-is and let the next tick retry.
+      if (_pageActive != null) rethrow; // aimflix: Ein Teilfehler stoppt den Seitentakt.
     }
     _syncDownloadPolling();
   }
@@ -270,6 +289,8 @@ class SeerrRequestsViewModel extends ChangeNotifier {
   /// share it. A title Moonbase can't read drops out of the map, which puts
   /// its card back on what Seerr reports.
   Future<void> _loadArrQueues(List<SeerrRequest> requests) async {
+    if (_pageInactive) return; // aimflix: Ausstehende Antworten können nach dem Verdecken eintreffen.
+    if (_pageActive != null && _state.filter != SeerrRequestFilter.processing) return; // aimflix: Nur Downloads zeigen Fortschritt.
     if (!GetIt.instance.isRegistered<PluginSyncService>() ||
         !GetIt.instance<PluginSyncService>().arrQueueAvailable) {
       // Moonbase stopped offering the queue while the screen was open, so
@@ -360,7 +381,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _repo.ensureInitialized();
+      if (_pageActive == null) await _repo.ensureInitialized(); // aimflix: Für alle Reihen bereits initialisiert.
       final user = _state.currentUser ?? await _repo.getCurrentUser();
       final filter = _state.currentUser == null
           ? _restoreFilter(user)
@@ -374,6 +395,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
         offset: 0,
       );
 
+      if (_pageInactive) return; // aimflix: Nach dem Verdecken keine Detailabfragen starten.
       _state = SeerrRequestsState(
         requests: _visibleRequests(response.results, filter),
         currentUser: user,
@@ -395,7 +417,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
         _loadArrQueues(_state.requests).whenComplete(_syncDownloadPolling),
       );
 
-      await _loadCounts(user);
+      if (_pageActive == null) await _loadCounts(user); // aimflix: Die Reihen zeigen keine Filterzähler.
     } catch (e) {
       _state = _state.copyWith(
         isLoading: false,
@@ -407,7 +429,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> loadMore() async {
+  Future<void> loadMore({int? limit}) async { // aimflix: Letzte Seite am Reihenlimit abschneiden.
     if (_state.isLoading ||
         _state.isLoadingMore ||
         !_state.hasMore ||
@@ -424,7 +446,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
         filter: _state.filter.apiValue,
         sort: _state.sort,
         requestedBy: user.canViewAllRequests ? null : user.id,
-        limit: _pageSize,
+        limit: limit?.clamp(1, _pageSize) ?? _pageSize, // aimflix: Rest bis zur Reihengrenze.
         offset: _state.requests.length,
       );
 
@@ -437,14 +459,16 @@ class SeerrRequestsViewModel extends ChangeNotifier {
         isLoadingMore: false,
         requests: merged,
         hasMore: response.results.isNotEmpty &&
+            (_pageActive == null || merged.length > _state.requests.length) && // aimflix: Überlappende Seiten ohne neue Karte beenden.
             _hasMorePages(response, merged.length),
       );
       _hydrateSummaries(response.results);
       unawaited(
         _loadArrQueues(response.results).whenComplete(_syncDownloadPolling),
       );
-    } catch (_) {
+    } catch (e) { // aimflix: Auch ein Fehler beim Blättern hält den Seitentakt an.
       _state = _state.copyWith(isLoadingMore: false, hasMore: false);
+      if (_pageActive != null) _state = _state.copyWith(error: e); // aimflix: Blätterfehler an die Seite melden.
     }
     notifyListeners();
     _syncDownloadPolling();
@@ -453,6 +477,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
   /// The list endpoint's media objects only carry ids, so titles and posters
   /// come from the details endpoints, cached in the repository.
   Future<void> _hydrateSummaries(List<SeerrRequest> requests) async {
+    if (_pageInactive) return; // aimflix: Nur sichtbare Reihen brauchen Titelbilder.
     final missing = requests.where((r) {
       final media = r.media;
       if (media?.tmdbId == null) return false;

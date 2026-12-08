@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
@@ -14,6 +15,7 @@ import '../ui/navigation/app_router.dart' show PlayerRouteObserver;
 import '../ui/navigation/destinations.dart';
 import '../ui/widgets/offline_aware_image.dart';
 import '../ui/widgets/top_toolbar.dart';
+import '../util/artwork_request_size.dart';
 import '../util/focus/dpad_keys.dart';
 import 'aimflix_featured.dart';
 import 'aimflix_reihen_lader.dart';
@@ -30,6 +32,8 @@ class AimflixStartKopf extends StatefulWidget {
   final List<AimflixKachel> kacheln;
   final FocusNode? abspielenFokus;
   final VoidCallback? onHoch;
+  final ValueListenable<bool>? oben;
+  final ValueListenable<bool>? bildschirmschoner;
 
   const AimflixStartKopf({
     super.key,
@@ -37,13 +41,15 @@ class AimflixStartKopf extends StatefulWidget {
     required this.kacheln,
     this.abspielenFokus,
     this.onHoch,
+    this.oben,
+    this.bildschirmschoner,
   });
 
   @override
   State<AimflixStartKopf> createState() => _AimflixStartKopfState();
 }
 
-class _AimflixStartKopfState extends State<AimflixStartKopf> {
+class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBindingObserver {
   final _knoepfe = [for (final a in _Aktion.values) FocusNode(debugLabel: a.name)];
   final _kachelFokus = <FocusNode>[];
   final _markierungen = <(String, _Aktion), bool>{};
@@ -53,6 +59,9 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
   GoRouter? _router;
   bool _routeOben = false;
   bool _homeSichtbar = false;
+  int _wechselStand = 0;
+  int? _manuellesZiel;
+  double _bannerBreite = 0;
 
   List<AimflixBannerTitel> get _titel => widget.banner?.titel ?? const [];
   FocusNode _fokus(_Aktion a) => a == _Aktion.abspielen
@@ -63,6 +72,9 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
   void initState() {
     super.initState();
     _kachelnAnpassen();
+    WidgetsBinding.instance.addObserver(this);
+    widget.oben?.addListener(_sichtbarkeitPruefen);
+    widget.bildschirmschoner?.addListener(_sichtbarkeitPruefen);
     PlayerRouteObserver.instance.isPlayerActive.addListener(_sichtbarkeitPruefen);
   }
 
@@ -81,7 +93,10 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
 
   void _sichtbarkeitPruefen() {
     final pfad = _router?.routerDelegate.currentConfiguration.uri.path;
-    final sichtbar = _routeOben && !PlayerRouteObserver.instance.isPlayerActive.value &&
+    final lebenszyklus = WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+    final sichtbar = _routeOben && lebenszyklus == AppLifecycleState.resumed &&
+        (widget.oben?.value ?? true) && !(widget.bildschirmschoner?.value ?? false) &&
+        !PlayerRouteObserver.instance.isPlayerActive.value &&
         (pfad == Destinations.home || (pfad?.startsWith('${Destinations.home}/') ?? false));
     if (_homeSichtbar == sichtbar) return;
     _homeSichtbar = sichtbar;
@@ -89,13 +104,24 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _sichtbarkeitPruefen();
+
+  @override
   void didUpdateWidget(AimflixStartKopf oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.oben != oldWidget.oben || widget.bildschirmschoner != oldWidget.bildschirmschoner) {
+      oldWidget.oben?.removeListener(_sichtbarkeitPruefen);
+      oldWidget.bildschirmschoner?.removeListener(_sichtbarkeitPruefen);
+      widget.oben?.addListener(_sichtbarkeitPruefen);
+      widget.bildschirmschoner?.addListener(_sichtbarkeitPruefen);
+      _sichtbarkeitPruefen();
+    }
     _kachelnAnpassen();
     if (oldWidget.banner != widget.banner) {
       final vorher = oldWidget.banner?.titel;
       final id = vorher != null && _aktuell < vorher.length ? vorher[_aktuell].id : null;
       _aktuell = math.max(0, _titel.indexWhere((t) => t.id == id));
+      _manuellesZiel = null;
       if (_titel.isEmpty) _bannerFokussiert = false;
       _timerStellen();
     }
@@ -112,17 +138,34 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
 
   void _timerStellen() {
     _timer?.cancel();
+    if (_manuellesZiel != null) return;
+    _wechselStand++;
     final banner = widget.banner;
     if (!aimflixThemeAktiv || !_homeSichtbar || banner == null ||
         !banner.autoplay || _bannerFokussiert || _titel.length < 2) {
       return;
     }
-    _timer = Timer(banner.intervall, () => _wechsel(1));
+    _timer = Timer(banner.intervall, () => _wechsel(1, automatisch: true));
   }
 
-  void _wechsel(int schritt) {
-    if (!aimflixThemeAktiv || !_homeSichtbar || _titel.length < 2) return;
-    setState(() => _aktuell = (_aktuell + schritt) % _titel.length);
+  Future<void> _wechsel(int schritt, {bool automatisch = false}) async {
+    if (!aimflixThemeAktiv || _titel.length < 2) return;
+    _timer?.cancel();
+    final stand = ++_wechselStand;
+    final ziel = ((_manuellesZiel ?? _aktuell) + schritt) % _titel.length;
+    if (!automatisch) _manuellesZiel = ziel;
+    final bilder = _bildUrls(_titel[ziel], _bannerBreite);
+    if (bilder.hintergrund case final url?) {
+      final laden = [
+        ArtworkDecode.precache(context, url, layoutWidth: _bannerBreite, priority: ImageFetchPriority.high),
+        if (bilder.logo case final logo?)
+          ArtworkDecode.precache(context, logo, layoutWidth: _bannerBreite * .4, priority: ImageFetchPriority.high),
+      ];
+      await Future.wait(laden).timeout(const Duration(milliseconds: 900), onTimeout: () => []);
+    }
+    if (!mounted || stand != _wechselStand || !aimflixThemeAktiv) return;
+    _manuellesZiel = null;
+    setState(() => _aktuell = ziel);
     _timerStellen();
   }
 
@@ -207,6 +250,9 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.oben?.removeListener(_sichtbarkeitPruefen);
+    widget.bildschirmschoner?.removeListener(_sichtbarkeitPruefen);
     _router?.routerDelegate.removeListener(_sichtbarkeitPruefen);
     PlayerRouteObserver.instance.isPlayerActive.removeListener(_sichtbarkeitPruefen);
     _timer?.cancel();
@@ -246,13 +292,23 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
     });
   }
 
-  Widget _banner(double breite, double hoehe, double s) {
-    final t = _titel[_aktuell];
+  ({String? hintergrund, String? logo}) _bildUrls(AimflixBannerTitel t, double breite) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    int stufe(double platz) => math.min(ArtworkDecode.maxSourceWidth,
+        artworkRequestWidth(platz, dpr, ArtworkShape.landscape));
     final imageApi = GetIt.instance.isRegistered<MediaServerClient>()
         ? GetIt.instance<MediaServerClient>().imageApi
         : null;
-    final hintergrund = imageApi?.getBackdropImageUrl(t.id, maxWidth: 1920);
-    final logo = t.hasLogo ? imageApi?.getLogoImageUrl(t.id, maxWidth: 768) : null;
+    return (
+      hintergrund: imageApi?.getBackdropImageUrl(t.id, maxWidth: stufe(breite)),
+      logo: t.hasLogo ? imageApi?.getLogoImageUrl(t.id, maxWidth: stufe(breite * .4)) : null,
+    );
+  }
+
+  Widget _banner(double breite, double hoehe, double s) {
+    _bannerBreite = breite;
+    final t = _titel[_aktuell];
+    final (:hintergrund, :logo) = _bildUrls(t, breite);
     final name = Text(
       t.name,
       maxLines: 2,
@@ -271,6 +327,7 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> {
           if (hintergrund != null)
             OfflineAwareImage(
               imageUrl: hintergrund,
+              useOldImageOnUrlChange: true,
               fit: BoxFit.cover,
               priority: ImageFetchPriority.high,
               errorWidget: (_, _, _) => const SizedBox.shrink(),

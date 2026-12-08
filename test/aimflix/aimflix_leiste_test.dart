@@ -258,7 +258,24 @@ void main() {
     });
   }
 
-  testWidgets('Leere Startseite fokussiert Erneut laden und verwirft die Ladedrossel', (tester) async {
+  testWidgets('Die Startseite blendet nur gescrollte Reihen unter der Leiste aus', (tester) async {
+    final oben = ValueNotifier(true);
+    addTearDown(oben.dispose);
+    await tester.pumpWidget(MaterialApp(home: Stack(children: [
+      const Text('Reihe'), aimflixReihenVerlauf(oben),
+    ])));
+    final verlauf = find.byWidgetPredicate((w) => w is DecoratedBox &&
+        w.decoration is BoxDecoration &&
+        (w.decoration as BoxDecoration).gradient is LinearGradient);
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(verlauf, findsNothing);
+    oben.value = false;
+    await tester.pump();
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(verlauf, findsOneWidget);
+  });
+
+  testWidgets('Leere Startseite fokussiert Erneut laden und erlaubt sofortige Versuche', (tester) async {
     final vm = _Startseite();
     final kopf = AimflixStartSpeicher((_) {}, () {});
     addTearDown(kopf.dispose);
@@ -269,6 +286,7 @@ void main() {
     when(() => vm.mediaBarViewModel).thenReturn(medien);
     when(() => vm.load(preserveExisting: false)).thenAnswer((_) async {});
     when(() => vm.refresh(preserveExisting: false)).thenAnswer((_) async {});
+    when(() => vm.refresh(preserveExisting: true)).thenAnswer((_) async {});
     when(() => medien.state).thenReturn(const MediaBarDisabled());
     final musik = _Musik();
     when(() => musik.fadeOutAndStop()).thenAnswer((_) async {});
@@ -279,10 +297,13 @@ void main() {
       ..registerSingleton<ScreensaverController>(_Bildschirmschoner())
       ..registerSingleton<BackgroundService>(_Background());
     await GetIt.instance<UserPreferences>().set(UserPreferences.navbarPosition, NavbarPosition.top);
-    await _pump(tester, location: Destinations.home, routes: [
-      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
-    ]);
+    final router = await _pump(tester,
+      location: Destinations.home,
+      activeRoute: Destinations.allFavorites,
+      routes: [GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen())],
+    );
     final knopf = find.text('Erneut laden');
+    expect(find.ancestor(of: knopf, matching: find.byType(ShaderMask)), findsNothing);
     expect(Focus.of(tester.element(knopf)).hasFocus, isTrue);
 
     var abrufe = 0;
@@ -294,13 +315,20 @@ void main() {
     kopf.wechsleSitzung('server|user|');
     await ladeKopf();
     await ladeKopf();
-    expect(abrufe, 1);
+    expect(abrufe, 2);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     verify(() => vm.refresh(preserveExisting: false)).called(1);
     kopf.wechsleSitzung('server|user|');
     await ladeKopf();
-    expect(abrufe, 2);
+    expect(abrufe, 3);
+
+    unawaited(router.push<void>('/'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Startseite'));
+    await tester.pumpAndSettle();
+    verify(() => vm.refresh(preserveExisting: true)).called(1);
+    verify(() => vm.load(preserveExisting: false)).called(1);
   });
 
   testWidgets('LG-Reihenfolge von der Wortmarke bis zur Uhr', (tester) async {

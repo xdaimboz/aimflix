@@ -22,7 +22,12 @@ class AimflixSammlungBild {
   }) async {
     AggregatedItem? titel = item;
     if (item.type == 'BoxSet' && !hatBild(item)) {
-      titel = await _treffer.putIfAbsent((item.serverId, item.id), () => laden(item));
+      final key = (item.serverId, item.id);
+      titel = await _treffer.putIfAbsent(key, () =>
+          Future<AggregatedItem?>.sync(() => laden(item)).catchError((Object _) {
+            _treffer.remove(key);
+            return null;
+          }));
     }
     if (aktuell()) anzeigen(titel);
   }
@@ -49,24 +54,17 @@ class AimflixSammlungBild {
   Future<AggregatedItem?> _ladeTitel(AggregatedItem box) async {
     final client = GetIt.instance<MediaServerClientFactory>()
         .clientForServerOrActive(box.serverId);
-    try {
-      // EnableImageTypes begrenzt die Bilddaten, filtert aber keine Titel.
-      // Ein Limit von 1 würde ein Hintergrundbild ab dem zweiten Film verlieren.
-      final daten = await client.itemsApi.getItems(
-        parentId: box.id,
-        enableImageTypes: 'Backdrop',
-        imageTypeLimit: 1,
-        enableTotalRecordCount: false,
-        enableUserData: false,
-      );
-      final liste = daten['Items'] as List? ?? const [];
-      final kandidaten = liste.whereType<Map<String, dynamic>>()
-          .where((raw) => raw['Id']?.toString().isNotEmpty == true)
-          .map((raw) => AggregatedItem(id: raw['Id'].toString(), serverId: box.serverId, rawData: raw))
-          .where((titel) => !isRatingBlocked(titel.officialRating));
-      return aimflixErsterBildtitel(kandidaten);
-    } catch (_) {
-      return null;
-    }
+    // shortcut: Acht Mitglieder prüfen, bis die API nach vorhandenen Backdrops filtern kann.
+    final daten = await client.itemsApi.getItems(
+      parentId: box.id, limit: 8, fields: '',
+      enableImageTypes: 'Backdrop', imageTypeLimit: 1,
+      enableTotalRecordCount: false, enableUserData: false,
+    );
+    final liste = daten['Items'] as List? ?? const [];
+    final kandidaten = liste.whereType<Map<String, dynamic>>()
+        .where((raw) => raw['Id']?.toString().isNotEmpty == true)
+        .map((raw) => AggregatedItem(id: raw['Id'].toString(), serverId: box.serverId, rawData: raw))
+        .where((titel) => !isRatingBlocked(titel.officialRating));
+    return aimflixErsterBildtitel(kandidaten);
   }
 }

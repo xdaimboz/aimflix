@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,10 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
-import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:moonfin/aimflix/aimflix_anfragen_seite.dart';
 import 'package:moonfin/aimflix/aimflix_theme.dart';
-import 'package:moonfin/auth/repositories/session_repository.dart';
 import 'package:moonfin/data/repositories/seerr_repository.dart';
 import 'package:moonfin/data/services/seerr/seerr_api_models.dart';
 import 'package:moonfin/data/services/seerr/seerr_models.dart';
@@ -19,11 +18,11 @@ import 'package:moonfin/ui/widgets/navigation_layout.dart';
 import 'package:moonfin/ui/widgets/seerr_download_progress_bar.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
-class _Session extends Fake implements SessionRepository {}
-
 class _FakeSeerr extends Fake implements SeerrRepository {
-  final rows = <String, List<SeerrRequest>>{};
-  final reads = <(String?, int?, int)>[];
+  final Map<String, List<SeerrRequest>> rows = {};
+  final List<(String?, int?, int)> reads = [];
+  Completer<void>? antwort;
+  String? fehler;
   bool signedIn = true;
   bool enabled = true;
   bool sessionExpired = false;
@@ -54,6 +53,8 @@ class _FakeSeerr extends Fake implements SeerrRepository {
     int offset = 0,
   }) async {
     reads.add((filter, requestedBy, offset));
+    if (antwort != null) await antwort!.future;
+    if (filter == fehler) throw StateError('Nicht erreichbar');
     final requests = rows[filter] ?? const <SeerrRequest>[];
     return SeerrRequestListResponse(
       results: requests.skip(offset).take(limit).toList(),
@@ -128,15 +129,21 @@ void main() {
     ThemeRegistry.registerStoreTheme(aimflixThemeSpec);
     ThemeRegistry.setActiveById('aimflix');
     repo = _FakeSeerr();
-    GetIt.instance
-      ..registerSingleton<PreferenceStore>(PreferenceStore())
-      ..registerSingleton<SessionRepository>(_Session())
-      ..registerLazySingletonAsync<SeerrRepository>(() async => repo);
+    GetIt.instance.registerLazySingletonAsync<SeerrRepository>(() async => repo);
   });
   tearDown(() async {
     ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
     ThemeRegistry.removeStoreTheme('aimflix');
     await GetIt.instance.reset();
+  });
+
+  testWidgets('Seite lädt ohne vorheriges Lifecycle-Ereignis', (tester) async {
+    expect(tester.binding.lifecycleState, isNull);
+    repo.rows['pending'] = [_request(1, '2026-11-01', pending: true)];
+    await _pump(tester);
+    expect(repo.reads, contains(('pending', 7, 0)));
+    expect(find.text('Titel 1'), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets('Reihen, Status, Name, Fortschritt und reine Ansicht', (tester) async {
@@ -257,6 +264,102 @@ void main() {
     expect(find.text('Verfügbar'), findsOneWidget);
     await _key(tester, LogicalKeyboardKey.select);
     expect(titel, findsOneWidget);
+  });
+
+  testWidgets('Ein kurzer Dialog kostet keinen Abruf, ein langer lädt still nach', (tester) async {
+    repo.rows['processing'] = [_request(7, '2026-11-01', download: true)];
+    await _pump(tester);
+    final context = tester.element(find.byType(AimflixAnfragenSeite));
+    for (final sekunden in [2, 31]) {
+      repo.reads.clear();
+      unawaited(showDialog<void>(context: context,
+          builder: (_) => const AlertDialog(content: Text('Dialog'))));
+      await tester.pumpAndSettle();
+      await tester.pump(Duration(seconds: sekunden));
+      expect(repo.reads, isEmpty);
+      repo.antwort = Completer<void>();
+      Navigator.of(context).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Titel 7'), findsWidgets);
+      expect(repo.reads, hasLength(sekunden == 2 ? 0 : 4));
+      repo.antwort!.complete();
+      repo.antwort = null;
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('App-Pause und Teilfehler halten den gemeinsamen Takt an', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    repo.rows['processing'] = [_request(7, '2026-11-01', download: true)];
+    repo.rows['approved'] = repo.rows['processing']!;
+    await _pump(tester);
+    repo.reads.clear();
+    await tester.pump(const Duration(seconds: 15));
+    expect(repo.reads, [('processing', 7, 0)]);
+    void pause() {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    }
+    void weiter() {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    pause();
+    repo.reads.clear();
+    await tester.pump(const Duration(seconds: 45));
+    expect(repo.reads, isEmpty);
+    repo.fehler = 'approved';
+    weiter();
+    await tester.pumpAndSettle();
+    expect(repo.reads, contains(('approved', 7, 0)));
+    expect(find.text('Titel 7'), findsWidgets);
+    repo.reads.clear();
+    await tester.pump(const Duration(seconds: 45));
+    expect(repo.reads, isEmpty);
+    repo.fehler = null;
+    pause();
+    weiter();
+    await tester.pumpAndSettle();
+    expect(repo.reads, contains(('approved', 7, 0)));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Fehler im Download-Takt stoppt Abrufe bis zur Rückkehr', (tester) async {
+    repo.rows['processing'] = [_request(7, '2026-11-01', download: true)];
+    await _pump(tester);
+    repo.reads.clear();
+    repo.fehler = 'processing';
+    await tester.pump(const Duration(seconds: 15));
+    expect(repo.reads, [('processing', 7, 0)]);
+    repo.reads.clear();
+    repo.fehler = null;
+    await tester.pump(const Duration(seconds: 30));
+    expect(repo.reads, isEmpty);
+
+    await _key(tester, LogicalKeyboardKey.select);
+    GoRouter.of(tester.element(find.text('/seerr/media/7?mediaType=tv'))).pop();
+    await tester.pumpAndSettle();
+    expect(repo.reads, contains(('processing', 7, 0)));
+    repo.reads.clear();
+    await tester.pump(const Duration(seconds: 15));
+    expect(repo.reads, [('processing', 7, 0)]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Eine vollständig verfügbare Genehmigt-Reihe endet bei 100', (tester) async {
+    repo.rows['approved'] = [
+      for (var id = 0; id < 150; id++)
+        _request(id, '2026-11-01', mediaStatus: SeerrMediaStatus.available),
+    ];
+    await _pump(tester);
+    expect(repo.reads.where((r) => r.$1 == 'approved').map((r) => r.$3),
+        [0, 20, 40, 60, 80]);
+    expect(find.text('Keine offenen Anfragen'), findsOneWidget);
   });
 
   testWidgets('Leere Seite gibt den Fokus an die Leiste', (tester) async {
