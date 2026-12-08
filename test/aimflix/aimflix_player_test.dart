@@ -70,4 +70,16 @@ void main() {
       r'\),\s*\),\s*\),\s*_buildTopOverlay\(context\)',
     )));
   });
+
+  test('OSD-Randverläufe entfallen im aimflix-Theme oben und unten (inkl. TV)', () {
+    final player = File('lib/ui/screens/playback/video_player_screen.dart')
+        .readAsStringSync()
+        .replaceAll(RegExp(r'//[^\n]*'), '');
+    for (final methode in ['Widget _buildTopOverlay(', 'Widget _buildStandardBottomOverlay(', 'Widget _buildTvBottomOverlay(']) {
+      final start = player.indexOf(methode);
+      expect(start, isNonNegative, reason: methode);
+      final ausschnitt = player.substring(start, start + 900);
+      expect(ausschnitt, contains('decoration: aimflixThemeAktiv ? null : const BoxDecoration('), reason: methode);
+    }
+  });
 }

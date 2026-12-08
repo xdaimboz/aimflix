@@ -19,8 +19,8 @@ import '../util/focus/dpad_keys.dart';
 import 'aimflix_reihen.dart';
 import 'aimflix_theme.dart';
 
-const _grund = Color(0xFF141414);
-const _klar = Color(0x00141414);
+final _grund = aimflixThemeSpec.colors.background;
+final _klar = aimflixThemeSpec.colors.background.withValues(alpha: 0);
 
 int _nachErscheinung(AggregatedItem a, AggregatedItem b) {
   DateTime? datum(AggregatedItem titel) => titel.premiereDate ??
@@ -136,12 +136,20 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
     if (objekt is! RenderBox || !objekt.attached || !objekt.hasSize) return;
     final viewport = RenderAbstractViewport.of(objekt);
     final position = Scrollable.of(karte).position;
-    final oben = viewport.getOffsetToReveal(objekt, 0).offset;
-    final unten = viewport.getOffsetToReveal(objekt, 1).offset;
-    if (position.pixels > oben || position.pixels < unten) {
-      unawaited(position.ensureVisible(objekt,
-        alignment: position.pixels > oben ? 0 : 1,
-        duration: const Duration(milliseconds: 180), curve: Curves.easeOut,
+    // Oberhalb der 48-dp-Ausblendzone halten, damit der obere Fokusrahmen sichtbar bleibt.
+    const ausblendPuffer = 52.0;
+    final oben = (viewport.getOffsetToReveal(objekt, 0).offset - ausblendPuffer)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    final unten = viewport.getOffsetToReveal(objekt, 1).offset
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    final ziel = position.pixels > oben
+        ? oben
+        : (position.pixels < unten ? unten : null);
+    if (ziel != null) {
+      unawaited(position.animateTo(
+        ziel,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
       ));
     }
   }
@@ -235,15 +243,15 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
           )),
           if (laedt || leer)
             SliverToBoxAdapter(child: Center(child: leer
-                ? const Text('Diese Sammlung ist leer.')
+                ? Text('Diese Sammlung ist leer.', style: TextStyle(color: aimflixNebenText))
                 : const CircularProgressIndicator())),
           for (final gruppe in gruppen) ...[
             SliverToBoxAdapter(child: Padding(
               padding: EdgeInsets.fromLTRB(rand, 20 * s, rand, 14 * s),
               child: Row(children: [
-                SizedBox(width: 4, height: 30 * s, child: const ColoredBox(color: Color(0xFFE50914))),
+                SizedBox(width: 4, height: 30 * s, child: ColoredBox(color: aimflixThemeSpec.colors.accent)),
                 SizedBox(width: 12 * s),
-                Text(gruppe.$1, style: TextStyle(color: Colors.white,
+                Text(gruppe.$1, style: TextStyle(color: aimflixThemeSpec.colors.onBackground,
                     fontSize: 32 * s, fontWeight: FontWeight.bold)),
               ]),
             )),
@@ -284,7 +292,7 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
 
   Widget _kopf(AggregatedItem box, String? anzahl, double s, double logoBreite, double logoHoehe) {
     final name = Text(box.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: Colors.white, fontSize: 72 * s, fontWeight: FontWeight.bold));
+      style: TextStyle(color: aimflixThemeSpec.colors.onBackground, fontSize: 72 * s, fontWeight: FontWeight.bold));
     final logo = box.logoImageTag;
     final beschreibung = box.overview?.trim();
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -297,12 +305,12 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
       ),
       if (anzahl != null) ...[
         SizedBox(height: 12 * s),
-        Text(anzahl, style: TextStyle(color: Colors.white70, fontSize: 26 * s)),
+        Text(anzahl, style: TextStyle(color: aimflixNebenText, fontSize: 26 * s)),
       ],
       if (beschreibung != null && beschreibung.isNotEmpty) ...[
         SizedBox(height: 8 * s),
         Text(beschreibung, maxLines: 3, overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Colors.white, fontSize: 26 * s)),
+          style: TextStyle(color: aimflixThemeSpec.colors.onBackground, fontSize: 26 * s)),
       ],
     ]);
   }
@@ -318,14 +326,14 @@ class _AimflixSammlungSeiteState extends State<AimflixSammlungSeite> {
         priority: ImageFetchPriority.high, errorWidget: (_, _, _) => const SizedBox.shrink(),
       ),
     ),
-    const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+    DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
       begin: Alignment.centerLeft, end: Alignment.centerRight,
-      colors: [_grund, _klar], stops: [0, .6],
+      colors: [_grund, _klar], stops: const [0, .6],
     ))),
-    const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+    DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
       begin: Alignment.bottomCenter, end: Alignment.topCenter,
       // Unten ein schmaler voller Streifen, damit die Bildkante nicht durchscheint.
-      colors: [_grund, _klar], stops: [.02, .55],
+      colors: [_grund, _klar], stops: const [.02, .55],
     ))),
   ]);
 }
@@ -362,25 +370,52 @@ class _Plakat extends StatelessWidget {
       },
       child: Builder(builder: (context) {
         final aktiv = Focus.of(context).hasPrimaryFocus;
-        final radius = BorderRadius.circular(8);
+        final radius = aimflixThemeSpec.borders.cardRadius;
+        final ersatz = Center(
+          child: Padding(
+            padding: EdgeInsets.all(schrift * .6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.movie_outlined, color: aimflixNebenText, size: schrift * 1.4),
+                SizedBox(height: schrift * .4),
+                Flexible(
+                  child: Text(
+                    titel.name,
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: aimflixThemeSpec.colors.onSurface,
+                      fontSize: schrift,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
         return Semantics(button: true, child: GestureDetector(
           onTap: oeffnen, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AspectRatio(aspectRatio: 2 / 3, child: DecoratedBox(
               position: DecorationPosition.foreground,
-              decoration: BoxDecoration(borderRadius: radius,
-                border: aktiv ? Border.all(color: Colors.white, width: 3) : null),
-              child: ClipRRect(borderRadius: radius, child: ColoredBox(color: const Color(0xFF292929),
-                child: url == null ? null : OfflineAwareImage(
-                  imageUrl: url!, fit: BoxFit.cover, errorWidget: (_, _, _) => const SizedBox.shrink(),
+              decoration: aktiv ? aimflixFokusrahmen : const BoxDecoration(),
+              child: ClipRRect(borderRadius: radius, child: ColoredBox(color: aimflixThemeSpec.colors.surfaceVariant,
+                child: url == null ? ersatz : OfflineAwareImage(
+                  imageUrl: url!, fit: BoxFit.cover,
+                  placeholder: (_, _) => ersatz,
+                  errorWidget: (_, _, _) => ersatz,
                 ),
               )),
             )),
             SizedBox(height: schrift * .25),
             Text(titel.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white, fontSize: schrift, height: 1.2)),
+              style: TextStyle(color: aimflixThemeSpec.colors.onBackground, fontSize: schrift, height: 1.2)),
             if (titel.productionYear != null)
               Text('${titel.productionYear}', maxLines: 1,
-                style: TextStyle(color: Colors.white60, fontSize: schrift * .86, height: 1.2)),
+                style: TextStyle(color: aimflixNebenText, fontSize: schrift * .86, height: 1.2)),
           ]),
         ));
       }),

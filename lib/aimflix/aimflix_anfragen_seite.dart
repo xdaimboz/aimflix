@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../data/viewmodels/seerr_requests_view_model.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/navigation/destinations.dart';
 import '../ui/navigation/route_lifecycle_observer.dart';
+import '../ui/widgets/focus/focusable_wrapper.dart';
 import '../ui/widgets/focus/locked_focus_row.dart';
 import '../ui/widgets/navigation_layout.dart';
 import '../ui/widgets/offline_aware_image.dart';
@@ -53,6 +55,7 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
       bereich: GlobalKey<LockedFocusRowState<_Eintrag>>(),
   };
   final _fokus = RowFocusCoordinator();
+  final _erneutFokus = FocusNode();
   ModalRoute<dynamic>? _route;
   int _ladevorgang = 0;
   int? _fokusId;
@@ -234,9 +237,18 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
     }
     if (ersteReihe != null) {
       ersteReihe.requestFocusAt(0);
+    } else if (_modelle.isEmpty && _erneutFokus.context != null && _erneutFokus.canRequestFocus) {
+      _erneutFokus.requestFocus();
     } else {
       NavigationLayout.focusNavbar();
     }
+  }
+
+  void _erneutVersuchen() {
+    if (_beschaeftigt) return;
+    _timer?.cancel();
+    setState(() => _letzteLadung = null);
+    unawaited(_laden());
   }
 
   void _aktualisieren() {
@@ -261,6 +273,7 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
     routeLifecycleObserver.unsubscribe(this);
     _pausieren();
     _modelleVerwerfen();
+    _erneutFokus.dispose();
     super.dispose();
   }
 
@@ -339,10 +352,40 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
     } else if (_modelle.isNotEmpty) {
       inhalt = _inhalt(context);
     } else {
-      inhalt = const Center(
-        child: Text(
-          'Anfragen sind gerade nicht erreichbar.',
-          style: TextStyle(color: Colors.white70),
+      inhalt = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Anfragen sind gerade nicht erreichbar.',
+              style: TextStyle(color: aimflixNebenText),
+            ),
+            const SizedBox(height: 16),
+            Semantics(
+              button: true,
+              child: FocusableWrapper(
+                focusNode: _erneutFokus,
+                autofocus: true,
+                disableScale: true,
+                enableLongPress: false,
+                focusColor: aimflixThemeSpec.borders.focusBorder.color,
+                borderRadius: aimflixThemeSpec.borders.cardRadius.topLeft.x,
+                onSelect: _erneutVersuchen,
+                onNavigateUp: NavigationLayout.focusNavbar,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: aimflixThemeSpec.colors.buttonNormal,
+                    borderRadius: aimflixThemeSpec.borders.cardRadius,
+                  ),
+                  child: Text(
+                    'Erneut versuchen',
+                    style: TextStyle(color: aimflixThemeSpec.colors.onButtonNormal),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -381,8 +424,16 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
     final downloads = bereich == _Bereich.downloads;
     final breite = 180 * skala;
     final schrift = MediaQuery.textScalerOf(context);
-    final hoehe = breite * 1.5 + (downloads ? 42 : 20) * skala +
-        schrift.scale(20 * skala) * (downloads ? 6 : 4);
+    final titelGroesse = math.max(14.0, 18 * skala);
+    final infoGroesse = math.max(12.0, 15 * skala);
+    final fortschrittBasis = Theme.of(context).textTheme.labelMedium?.fontSize ?? 12.0;
+    final fortschrittSkala = infoGroesse / fortschrittBasis;
+    final hoehe = breite * 1.5 +
+        16 * skala +
+        schrift.scale(titelGroesse + infoGroesse * 2) * 1.55 +
+        (downloads
+            ? 6 * skala + 10 * fortschrittSkala + schrift.scale(infoGroesse * 2) * 1.55
+            : 0);
     return Padding(
       padding: EdgeInsets.only(bottom: 24 * skala),
       child: Column(
@@ -390,12 +441,12 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
         children: [
           Row(
             children: [
-              Container(width: 4, height: 24 * skala, color: const Color(0xFFE50914)),
+              Container(width: 4, height: 24 * skala, color: aimflixThemeSpec.colors.accent),
               SizedBox(width: 12 * skala),
               Text(
                 bereich.titel,
                 style: TextStyle(
-                  color: Colors.white,
+                  color: aimflixThemeSpec.colors.onBackground,
                   fontSize: 26 * skala,
                   fontWeight: FontWeight.bold,
                 ),
@@ -404,9 +455,9 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
           ),
           SizedBox(height: 12 * skala),
           if (liste.isEmpty)
-            const Text(
+            Text(
               'Keine offenen Anfragen',
-              style: TextStyle(color: Colors.white70),
+              style: TextStyle(color: aimflixNebenText),
             )
           else
             NotificationListener<ScrollEndNotification>(
@@ -494,21 +545,28 @@ class _Karte extends StatelessWidget {
     final istDownload = state.filter == SeerrRequestFilter.processing;
     final download = istDownload ? state.downloadFor(anfrage) : null;
     final (status, farbe) = _status(anfrage, AppLocalizations.of(context));
+    final titelGroesse = math.max(14.0, 18 * skala);
+    final infoGroesse = math.max(12.0, 15 * skala);
+    final fortschrittBasis = Theme.of(context).textTheme.labelMedium?.fontSize ?? 12.0;
+    final fortschrittSkala = infoGroesse / fortschrittBasis;
     final text = TextStyle(
-      color: Colors.white,
-      fontSize: 18 * skala,
+      color: aimflixThemeSpec.colors.onBackground,
+      fontSize: titelGroesse,
       fontWeight: FontWeight.w600,
     );
-    final info = TextStyle(color: Colors.white70, fontSize: 15 * skala);
+    final info = TextStyle(color: aimflixNebenText, fontSize: infoGroesse);
     final ersatz = ColoredBox(
-      color: const Color(0xFF252525),
+      color: aimflixThemeSpec.colors.surfaceVariant,
       child: Center(
-        child: Text(
-          titel,
-          textAlign: TextAlign.center,
-          style: text,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
+        child: Padding(
+          padding: EdgeInsets.all(8 * skala),
+          child: Text(
+            titel,
+            textAlign: TextAlign.center,
+            style: text,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ),
     );
@@ -519,18 +577,20 @@ class _Karte extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 2 / 3,
-            child: Container(
-              foregroundDecoration: BoxDecoration(
-                border: Border.all(color: fokus ? Colors.white : Colors.transparent, width: 3),
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: fokus ? aimflixFokusrahmen : const BoxDecoration(),
+              child: ClipRRect(
+                borderRadius: aimflixThemeSpec.borders.cardRadius,
+                child: pfad == null || pfad.isEmpty
+                    ? ersatz
+                    : OfflineAwareImage(
+                        imageUrl: seerrImageUrl(seerrPosterBase, pfad),
+                        fit: BoxFit.cover,
+                        placeholder: (_, _) => ersatz,
+                        errorWidget: (_, _, _) => ersatz,
+                      ),
               ),
-              child: pfad == null || pfad.isEmpty
-                  ? ersatz
-                  : OfflineAwareImage(
-                      imageUrl: seerrImageUrl(seerrPosterBase, pfad),
-                      fit: BoxFit.cover,
-                      placeholder: (_, _) => ersatz,
-                      errorWidget: (_, _, _) => ersatz,
-                    ),
             ),
           ),
           SizedBox(height: 6 * skala),
@@ -543,7 +603,7 @@ class _Karte extends StatelessWidget {
               status,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: info.copyWith(color: Colors.white),
+              style: info.copyWith(color: aimflixThemeSpec.colors.onBackground),
             ),
           ),
           Text(
@@ -555,9 +615,9 @@ class _Karte extends StatelessWidget {
           if (istDownload) ...[
             SizedBox(height: 6 * skala),
             if (download != null)
-              SeerrDownloadProgressBar(summary: download, scale: skala, reasonMaxLines: 0)
+              SeerrDownloadProgressBar(summary: download, scale: fortschrittSkala, reasonMaxLines: 0)
             else if (state.waitFor(anfrage) case final wait?)
-              SeerrArrWaitLabel(wait: wait, scale: skala, showLastSearch: false)
+              SeerrArrWaitLabel(wait: wait, scale: fortschrittSkala, showLastSearch: false)
             else
               Text(
                 'Fortschritt unbekannt',

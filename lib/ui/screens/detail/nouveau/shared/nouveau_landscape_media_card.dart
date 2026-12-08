@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
 import '../../../../../data/models/aggregated_item.dart';
+import '../../../../../aimflix/aimflix_theme.dart'; // aimflix: Kartenfokus unabhängig vom Akzent.
 import '../../../../../l10n/app_localizations.dart';
 import '../../../../../util/focus/dpad_keys.dart';
 import '../../../../widgets/focus/focusable_wrapper.dart';
@@ -334,7 +335,9 @@ class NouveauLandscapeMediaCardState
             height: widget.imageHeight,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(artworkRadius),
-              border: Border.all(
+              border: aimflixThemeAktiv && _artworkFocused // aimflix: gleicher Rahmen wie auf den Plakaten.
+                  ? Border.fromBorderSide(aimflixThemeSpec.borders.focusBorder)
+                  : Border.all(
                 color: _artworkFocused
                     ? foreground.withValues(alpha: 0.92)
                     : foreground.withValues(alpha: compact ? 0.10 : 0.08),
@@ -511,7 +514,7 @@ class NouveauLandscapeMediaCardState
                               width: 26,
                               height: 26,
                               decoration: BoxDecoration(
-                                color: theme.colorScheme.primary,
+                                color: aimflixThemeAktiv ? aimflixThemeSpec.colors.accent : theme.colorScheme.primary, // aimflix: Akzentfarbe
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
@@ -524,7 +527,7 @@ class NouveauLandscapeMediaCardState
                               alignment: Alignment.center,
                               child: Icon(
                                 Icons.check_rounded,
-                                color: theme.colorScheme.onPrimary,
+                                color: aimflixThemeAktiv ? aimflixThemeSpec.colors.onAccent : theme.colorScheme.onPrimary, // aimflix: Akzentfarbe
                                 size: 17,
                               ),
                             )
@@ -636,7 +639,7 @@ class NouveauLandscapeMediaCardState
                         value: progress,
                         minHeight: compact ? 3.5 : 3,
                         backgroundColor: foreground.withValues(alpha: 0.18),
-                        color: theme.colorScheme.primary,
+                        color: aimflixThemeAktiv ? aimflixThemeSpec.colors.accent : theme.colorScheme.primary, // aimflix: Akzentfarbe
                       ),
                     ),
                 ],
@@ -672,6 +675,7 @@ class NouveauLandscapeMediaCardState
           onLongPress: widget.onContextAction,
           onSecondaryTap: widget.onContextAction,
           child: FocusableWrapper(
+            focusColor: aimflixThemeAktiv ? aimflixThemeSpec.borders.focusBorder.color : null, // aimflix: TV-Fokus
             focusNode: _detailsFocusNode,
             suppressFocusGlow: true,
             disableScale: true,
@@ -785,6 +789,7 @@ class NouveauLandscapeMediaCardState
         onTap: widget.onDetailsSelect,
         onSecondaryTap: widget.onContextAction,
         child: FocusableWrapper(
+          focusColor: aimflixThemeAktiv ? aimflixThemeSpec.borders.focusBorder.color : null, // aimflix: TV-Fokus
           focusNode: _detailsFocusNode,
           suppressFocusGlow: true,
           disableScale: true,

@@ -2,12 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moonfin/aimflix/aimflix_reihen.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
-  test('Start- und Sammlungsseite teilen auch gleichzeitig denselben Asset-Abruf', () async {
+  test('Nach Lesefehler teilen Start und Sammlung den nächsten Asset-Abruf', () async {
     var abrufe = 0;
     final messenger = binding.defaultBinaryMessenger;
     messenger.setMockMessageHandler('flutter/assets', (nachricht) async {
@@ -15,11 +16,13 @@ void main() {
         nachricht.offsetInBytes, nachricht.lengthInBytes,
       )), 'assets/aimflix/reihen.json');
       abrufe++;
+      if (abrufe == 1) return null;
       return ByteData.sublistView(utf8.encode(
         '{"timelines":{},"sammlungen":[],"kacheln":[],"grenzen":{}}',
       ));
     });
     addTearDown(() => messenger.setMockMessageHandler('flutter/assets', null));
+    await expectLater(AimflixReihenKonfig.ausSpeicher(), throwsA(isA<FlutterError>()));
     final gemeinsam = await Future.wait([
       AimflixReihenKonfig.laden(), AimflixReihenKonfig.ausSpeicher(),
     ]);
@@ -30,6 +33,6 @@ void main() {
       zeit.flushMicrotasks();
       expect(erhalten, same(gemeinsam.first));
     });
-    expect(abrufe, 1);
+    expect(abrufe, 2);
   });
 }

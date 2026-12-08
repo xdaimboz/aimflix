@@ -30,6 +30,7 @@ import 'package:moonfin/ui/screens/detail/nouveau/episodes/nouveau_episodes_sect
 import 'package:moonfin/ui/screens/detail/nouveau/episodes/nouveau_season_selector.dart';
 import 'package:moonfin/ui/screens/detail/nouveau/people/nouveau_people_section.dart';
 import 'package:moonfin/ui/theme/app_theme.dart';
+import 'package:moonfin/ui/widgets/navigation_layout.dart';
 import 'package:moonfin/ui/widgets/offline_aware_image.dart';
 import 'package:moonfin/util/platform_detection.dart';
 import 'package:moonfin_design/moonfin_design.dart';
@@ -56,6 +57,17 @@ class _Offline extends Mock implements OfflineRepository {}
 class _Playback extends Mock implements PlaybackManager {}
 
 class _Queue extends Mock implements QueueService {}
+
+class _RahmenCanvas extends Mock implements Canvas {
+  BorderSide? rahmen;
+  Rect? bereich;
+
+  @override
+  void drawRRect(RRect rect, Paint paint) {
+    rahmen = BorderSide(color: paint.color, width: paint.strokeWidth);
+    bereich = rect.outerRect;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -360,6 +372,82 @@ void main() {
       expect(find.byType(NouveauDiscoverySection), findsNothing);
     });
 
+    testWidgets('Ohne Tonspur steht in der Audiozeile ein Gedankenstrich', (tester) async {
+      await show(tester, {});
+      final zeile = find.ancestor(of: find.text('Audio'), matching: find.byType(Row)).first;
+      expect(find.descendant(of: zeile, matching: find.text('–')), findsOneWidget);
+    });
+
+    testWidgets('Aktionsknopf und Spurzeile zeichnen denselben Fokusrahmen', (tester) async {
+      await show(tester, {'MediaStreams': tracks});
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(play.hasPrimaryFocus, isFalse);
+      final aktionen = find.byType(DetailActionButtons);
+      final rahmen = find.ancestor(of: aktionen, matching: find.byType(CustomPaint)).first;
+      final canvas = _RahmenCanvas();
+      tester.widget<CustomPaint>(rahmen).foregroundPainter!.paint(canvas, tester.getSize(rahmen));
+      expect(canvas.rahmen, aimflixThemeSpec.borders.focusBorder);
+      final knopf = FocusManager.instance.primaryFocus!.rect;
+      expect(canvas.bereich!.shift(tester.getTopLeft(rahmen)).center.dx, closeTo(knopf.center.dx, 1));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final spur = Focus.of(tester.element(find.text('Untertitel')));
+      expect(spur.hasPrimaryFocus, isTrue);
+      expect(find.descendant(of: find.byWidget(spur.context!.widget),
+        matching: find.byWidgetPredicate((w) {
+          final deko = w is Container ? w.decoration : null;
+          final rand = deko is BoxDecoration ? deko.border : null;
+          return rand is Border && rand.top == canvas.rahmen;
+        }),
+      ), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<DetailActionButtons>(), isNotNull);
+    });
+
+    testWidgets('Folgen zeigen Gesehen-Haken und Fortschritt in Akzentfarbe bei weißem Fokus', (tester) async {
+      when(() => items.getSeasons('film', fields: any(named: 'fields')))
+          .thenAnswer((_) async => {
+            'Items': [
+              for (final number in [1, 2])
+                {'Id': 's$number', 'Type': 'Season', 'IndexNumber': number, 'Name': 'Staffel $number'},
+            ],
+          });
+      when(() => items.getEpisodes('film', fields: any(named: 'fields')))
+          .thenAnswer((_) async => {
+            'Items': [
+              {...episode(1), 'UserData': {'Played': true}},
+              {...episode(2), 'UserData': {'PlayedPercentage': 45.0}},
+            ],
+          });
+      await show(tester, {'Type': 'Series'});
+      await tester.pumpAndSettle();
+      final gesehen = tester.widget<Container>(find.byKey(const ValueKey('watched')));
+      expect((gesehen.decoration as BoxDecoration).color, aimflixThemeSpec.colors.accent);
+      final haken = tester.widget<Icon>(find.descendant(
+        of: find.byKey(const ValueKey('watched')), matching: find.byIcon(Icons.check_rounded),
+      ));
+      expect(haken.color, aimflixThemeSpec.colors.onAccent);
+      final fortschritt = tester.widget<LinearProgressIndicator>(find.descendant(
+        of: find.byType(NouveauEpisodesSection), matching: find.byType(LinearProgressIndicator),
+      ));
+      expect(fortschritt.color, aimflixThemeSpec.colors.accent);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(find.descendant(
+        of: find.byType(NouveauSeasonSelector),
+        matching: find.byWidgetPredicate((w) {
+          final deko = w is Container ? w.decoration : null;
+          final rand = deko is BoxDecoration ? deko.border : null;
+          return rand is Border && rand.top == aimflixThemeSpec.borders.focusBorder;
+        }),
+      ), findsOneWidget);
+    });
+
     testWidgets('eine Serie lädt die Folgen beider Staffeln für den Selektor', (tester) async {
       when(() => items.getSeasons('film', fields: any(named: 'fields')))
           .thenAnswer((_) async => {
@@ -498,14 +586,14 @@ void main() {
     testWidgets('Angaben und Endzeit verwenden die Restlaufzeit', (tester) async {
       await show(tester, {...film, 'OfficialRating': 'FSK-18', 'CommunityRating': 6.7});
       expect(metadata(tester), [
-        '2026', '·', '2h 5m', '·', 'FSK-18', '·', '6.7', '·', 'Endet um 20:57',
+        '2026', '·', '2 Std. 5 Min.', '·', 'FSK-18', '·', '6.7', '·', 'Endet um 20:57',
       ]);
       expect(find.byIcon(Icons.star), findsOneWidget);
     });
 
     testWidgets('fehlende Freigabe und Bewertung lassen keine Trenner übrig', (tester) async {
       await show(tester, film);
-      expect(metadata(tester), ['2026', '·', '2h 5m', '·', 'Endet um 20:57']);
+      expect(metadata(tester), ['2026', '·', '2 Std. 5 Min.', '·', 'Endet um 20:57']);
     });
 
     testWidgets('Laufzeit und Endzeit folgen der ausgewählten Filmfassung', (tester) async {
@@ -516,7 +604,7 @@ void main() {
           {'Id': 'uhd', 'RunTimeTicks': 140 * 600000000},
         ],
       }, selectedSource: 'uhd');
-      expect(metadata(tester), ['2026', '·', '2h 20m', '·', 'Endet um 21:12']);
+      expect(metadata(tester), ['2026', '·', '2 Std. 20 Min.', '·', 'Endet um 21:12']);
     });
 
     testWidgets('nur die Endzeit tickt zur vollen Minute und nur auf der aktuellen Route', (tester) async {
@@ -545,6 +633,27 @@ void main() {
       navigator.pop();
       await tester.pumpAndSettle();
       expect(find.text('Endet um 21:00'), findsOneWidget);
+    });
+
+    testWidgets('die Endzeit pausiert im Hintergrund und holt bei Rückkehr auf', (tester) async {
+      addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final clock = tester.binding.clock;
+      final start = clock.now();
+      final at = DateTime(2026, 11, 29, 19, 12, 59, 250);
+      await show(tester, film, now: () => at.add(clock.now().difference(start)));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Endet um 20:58'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 2));
+      expect(find.text('Endet um 20:58'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('Endet um 21:00'), findsOneWidget);
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('Endet um 21:01'), findsOneWidget);
     });
 
     for (final hasSeriesPoster in [true, false]) {
@@ -581,6 +690,11 @@ void main() {
       for (final label in ['Heimkehr', 'S1:E2']) {
         expect(tester.getBottomLeft(find.text(label)).dy, lessThanOrEqualTo(titleTop));
       }
+      for (final text in ['Der Aufbruch', 'Heimkehr']) {
+        final widget = tester.widget<Text>(find.text(text));
+        expect(widget.maxLines, 2);
+        expect(widget.overflow, TextOverflow.ellipsis);
+      }
     });
 
     testWidgets('Abspielen erhält den Startfokus', (tester) async {
@@ -615,6 +729,10 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       expect(find.text('Audiospur'), findsOneWidget);
+      expect(find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byWidgetPredicate((w) => w is Container && w.foregroundDecoration == aimflixFokusrahmen),
+      ), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
@@ -659,6 +777,9 @@ void main() {
     });
 
     testWidgets('links von Version erhält der benachbarte Aktionsknopf den Fokus', (tester) async {
+      var leiste = 0;
+      NavigationLayout.focusNavbarNotifier.value = () { leiste++; };
+      addTearDown(() => NavigationLayout.focusNavbarNotifier.value = null);
       await show(tester, {
         'MediaSources': [
           {'Id': 'hd', 'Name': 'HD'},
@@ -676,6 +797,9 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
       expect(version.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(leiste, 1);
     });
 
     testWidgets('ohne Overview endet die Textspalte an den Spuren', (tester) async {

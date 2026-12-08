@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
+import '../../aimflix/aimflix_theme.dart'; // aimflix: einheitlicher Fokusrahmen
 import '../../l10n/app_localizations.dart';
 import '../../preference/user_preferences.dart';
 import '../../util/platform_detection.dart';
@@ -331,8 +332,11 @@ class _TrackRowState extends State<_TrackRow> {
         onTap: widget.onTap,
         child: Container(
           width: double.infinity,
-          color: _isFocused ? focusColor.withValues(alpha: 0.2) : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          margin: aimflixThemeAktiv ? const EdgeInsets.symmetric(horizontal: 12) : null, // aimflix: Rahmenabstand
+          color: aimflixThemeAktiv ? null : (_isFocused ? focusColor.withValues(alpha: 0.2) : Colors.transparent), // aimflix: Fokusrahmen statt Fläche
+          decoration: aimflixThemeAktiv && _isFocused ? BoxDecoration(color: aimflixThemeSpec.borders.focusBorder.color.withValues(alpha: 0.12), borderRadius: aimflixThemeSpec.borders.cardRadius) : null, // aimflix: dezente Füllung
+          foregroundDecoration: aimflixThemeAktiv && _isFocused ? aimflixFokusrahmen : null, // aimflix: einheitlicher Fokusrahmen
+          padding: EdgeInsets.symmetric(horizontal: aimflixThemeAktiv ? 12 : 24, vertical: 14), // aimflix: Ausrichtung
           child: Row(
             children: [
               if (widget.option.icon case final icon?)

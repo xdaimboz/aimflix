@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -149,9 +150,8 @@ void main() {
     final oben = ValueNotifier(false);
     addTearDown(oben.dispose);
     await _zeigen(tester, oben: oben);
-    for (var i = 0; i < 4; i++) {
-      await _taste(tester, LogicalKeyboardKey.arrowRight);
-    }
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
     expect(find.text('Zweiter Film'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.chevron_right));
     await tester.pump();
@@ -161,9 +161,19 @@ void main() {
   testWidgets('Titel, lückenlose Angaben und Startfokus auf Abspielen', (tester) async {
     await _zeigen(tester);
     expect(find.text('Erster Film'), findsOneWidget);
-    expect(find.text('★ 8.1 · 2026 · 110 min'), findsOneWidget);
+    expect(find.text('★ 8,1 · 2026 · 110 min'), findsOneWidget);
     expect(find.text('Nur heute'), findsOneWidget);
     expect(_fokussiert(tester, find.text('Abspielen')), isTrue);
+  });
+
+  testWidgets('Serie ohne Laufzeit zeigt nur die deutsche Bewertung', (tester) async {
+    final serie = AimflixBannerTitel.fromJson({
+      'id': 'serie', 'name': 'Serie', 'mediaType': 'Series',
+      'runtimeMinutes': 0, 'community_rating': 7.4,
+    });
+    await _zeigen(tester, banner: AimflixBanner(titel: [serie], autoplay: false));
+    expect(find.text('★ 7,4'), findsOneWidget);
+    expect(find.textContaining('0 min'), findsNothing);
   });
 
   testWidgets('Abspielen hat zwei konzentrische Ringe ohne Layoutsprung', (tester) async {
@@ -184,26 +194,59 @@ void main() {
     expect(tester.getRect(knopf), vorher);
   });
 
+  testWidgets('Zweizeiliger Titel und Fokusring passen bei großer TV-Schrift', (tester) async {
+    tester.view.physicalSize = const Size(1152, 648);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    const name = 'Erster\nZweiter';
+    await _zeigen(tester, banner: const AimflixBanner(autoplay: false, titel: [
+      AimflixBannerTitel(id: 'a', name: name, tagline: 'Erste Zeile\nZweite Tagline'),
+    ]));
+    final titel = find.text(name);
+    final text = tester.renderObject<RenderParagraph>(titel);
+    final ende = text.getBoxesForSelection(TextSelection(
+      baseOffset: name.length - 1, extentOffset: name.length,
+    )).single;
+    expect(ende.bottom, lessThanOrEqualTo(text.size.height + 1));
+    // getRect misst die skalierte Bildschirmhöhe nach der FittedBox statt der lokalen Textgröße.
+    expect(tester.getRect(titel).height, lessThanOrEqualTo(648 * .7 * .25 + 1));
+    expect(tester.getTopLeft(titel).dy, greaterThanOrEqualTo(
+        TopToolbar.baseHeightFor(tester.element(titel))));
+    await _taste(tester, LogicalKeyboardKey.arrowUp);
+    final herz = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Favorit');
+    final haken = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Gesehen');
+    Finder weisserRing(Finder knopf) => find.descendant(of: knopf, matching: find.byWidgetPredicate((w) =>
+        w is DecoratedBox && w.decoration is BoxDecoration &&
+        ((w.decoration as BoxDecoration).border as Border?)?.top.color == Colors.white));
+    expect(tester.getTopRight(weisserRing(herz)).dx, lessThanOrEqualTo(tester.getTopLeft(haken).dx));
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    expect(tester.getTopLeft(weisserRing(haken)).dx, greaterThanOrEqualTo(tester.getTopRight(herz).dx));
+  });
+
   testWidgets('Titel und aktiver Punkt wechseln an beiden Fokusgrenzen ringsum', (tester) async {
     await _zeigen(tester);
     expect(_punktAktiv(tester, 1), isTrue);
     await _taste(tester, LogicalKeyboardKey.arrowLeft);
     expect(find.text('Dritter Film'), findsOneWidget);
-    expect(find.text('★ 8.1 · 94 % · FSK-16 · 2026 · 110 min'), findsOneWidget);
+    expect(find.text('★ 8,1 · 94 % · FSK-16 · 2026 · 110 min'), findsOneWidget);
     expect(_punktAktiv(tester, 3), isTrue);
     expect(_punktAktiv(tester, 1), isFalse);
-    for (final ziel in [
-      find.text('Weitere Infos'), find.byIcon(Icons.favorite_border),
-      find.byIcon(Icons.check_circle_outline),
-    ]) {
-      await _taste(tester, LogicalKeyboardKey.arrowRight);
-      expect(_fokussiert(tester, ziel), isTrue);
-    }
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    expect(_fokussiert(tester, find.text('Weitere Infos')), isTrue);
     await _taste(tester, LogicalKeyboardKey.arrowRight);
     expect(find.text('Erster Film'), findsOneWidget);
+    expect(_fokussiert(tester, find.text('Weitere Infos')), isTrue);
+    await _taste(tester, LogicalKeyboardKey.arrowUp);
+    await _taste(tester, LogicalKeyboardKey.arrowLeft);
+    expect(_fokussiert(tester, find.byIcon(Icons.favorite_border)), isTrue);
+    expect(find.text('Dritter Film'), findsOneWidget);
     await _taste(tester, LogicalKeyboardKey.arrowRight);
-    expect(find.text('Zweiter Film'), findsOneWidget);
-    expect(_punktAktiv(tester, 2), isTrue);
+    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    expect(_fokussiert(tester, find.byIcon(Icons.check_circle_outline)), isTrue);
+    expect(find.text('Erster Film'), findsOneWidget);
+    expect(_punktAktiv(tester, 1), isTrue);
   });
 
   testWidgets('zweites OK am Herz übernimmt die letzte Wahl auch beim Speichern', (tester) async {
@@ -211,8 +254,7 @@ void main() {
     GetIt.instance.registerSingleton<ItemMutationRepository>(repo);
     addTearDown(() => GetIt.instance.unregister<ItemMutationRepository>());
     await _zeigen(tester);
-    await _taste(tester, LogicalKeyboardKey.arrowRight);
-    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    await _taste(tester, LogicalKeyboardKey.arrowUp);
     await _taste(tester, LogicalKeyboardKey.select);
     await _taste(tester, LogicalKeyboardKey.select);
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
@@ -227,8 +269,7 @@ void main() {
     GetIt.instance.registerSingleton<ItemMutationRepository>(repo);
     addTearDown(() => GetIt.instance.unregister<ItemMutationRepository>());
     await _zeigen(tester);
-    await _taste(tester, LogicalKeyboardKey.arrowRight);
-    await _taste(tester, LogicalKeyboardKey.arrowRight);
+    await _taste(tester, LogicalKeyboardKey.arrowUp);
     await _taste(tester, LogicalKeyboardKey.select);
     expect(repo.favoriten, [('film-1', true)]);
     expect(find.byIcon(Icons.favorite), findsOneWidget);

@@ -485,7 +485,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       setState(() {
         _errorMessage = isQcDisabled
-            ? 'QuickConnect is disabled'
+            ? (kAimflix ? l10n.quickConnectDisabled : 'QuickConnect is disabled') // aimflix: Auch die Fehlerantwort lokalisieren.
             : (status == null
                 ? l10n.quickConnectUnavailableWithStatus(e.type.name, detail)
                 : l10n.quickConnectUnavailableWithStatus(

@@ -1,5 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+// aimflix: Deutsche Laufzeiten und die Geräteuhr im aktiven Theme.
+import '../aimflix/aimflix_formate.dart';
+import '../aimflix/aimflix_theme.dart';
+
 import '../l10n/app_localizations.dart';
 import '../preference/preference_constants.dart';
 import 'clock_format.dart';
@@ -18,6 +22,7 @@ String formatPlaybackDuration(Duration value) {
 
 /// Formats a runtime the way a detail screen shows it, e.g. `1h 23m` or `45m`.
 String formatRuntimeShort(Duration value) {
+  if (aimflixThemeAktiv) return aimflixLaufzeit(value); // aimflix: Einheitliche Laufzeit.
   final total = value.isNegative ? Duration.zero : value;
   final hours = total.inHours;
   final minutes = total.inMinutes.remainder(60);
@@ -50,7 +55,7 @@ String formatPlaybackEndsAt(
   if (remainingWall <= Duration.zero) return '';
   final time = formatClockTime(
     DateTime.now().add(remainingWall),
-    use24Hour: use24Hour,
+    use24Hour: aimflixThemeAktiv ? MediaQuery.alwaysUse24HourFormatOf(context) : use24Hour, // aimflix: Geräteformat.
   );
   return AppLocalizations.of(context).endsAt(time);
 }

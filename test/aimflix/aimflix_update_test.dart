@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:moonfin/aimflix/aimflix_config.dart';
 import 'package:moonfin/aimflix/aimflix_installer.dart';
+import 'package:moonfin/aimflix/aimflix_theme.dart';
 import 'package:moonfin/aimflix/aimflix_update.dart';
 import 'package:moonfin/aimflix/aimflix_update_dialog.dart';
 import 'package:moonfin/data/services/app_update_service.dart';
@@ -208,6 +209,12 @@ void main() {
 
   testWidgets('Später behält den Fokus nach der Öffnungsverzögerung', (tester) async {
     await dialogOeffnen(tester, _Installer());
+    final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+    expect(dialog.backgroundColor, aimflixThemeSpec.colors.background);
+    final knopf = tester.widget<FilledButton>(
+      find.ancestor(of: find.text('Jetzt aktualisieren'), matching: find.byType(FilledButton)),
+    );
+    expect(knopf.style!.side!.resolve({WidgetState.focused}), aimflixThemeSpec.borders.focusBorder);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
     expect(Focus.of(tester.element(find.text('Später'))).hasFocus, isTrue);

@@ -110,7 +110,7 @@ void main() {
       'Pixar', 'Disney', 'Studio Ghibli', 'James Bond 007',
     ]);
     final marvel = daten.reihen[1];
-    expect(marvel.id, 'aimflix-$mcu');
+    expect(marvel.id, 'aimflix-box-$mcu');
     expect(marvel.rowType, HomeRowType.collections);
     expect(marvel.totalCount, 3);
     expect(marvel.subtitle, 'in Reihenfolge der Handlung');
@@ -163,5 +163,25 @@ void main() {
     expect(geladen, ['box-Abenteuer']);
     final genre = client.itemsApi.abfragen.singleWhere((q) => q[#parentId] == 'box-Abenteuer');
     expect(genre[#sortOrder], 'Descending,Ascending');
+  });
+
+  test('Gleichnamige Sammlungen auf getrennten Seiten behalten ihre IDs', () async {
+    final api = client.itemsApi;
+    while (api.boxen.length < 40) {
+      api.boxen.add({'Id': 'andere-${api.boxen.length}', 'Name': 'Andere'});
+    }
+    api.boxen.add({'Id': 'zweite', 'Name': 'Disney'});
+    api.inhalte['zweite'] = [{'Id': 'film-zwei', 'Type': 'Movie'}];
+    final daten = await lader.laden();
+    final disney = daten.reihen.where((r) => r.title == 'Disney');
+    expect(disney.map((r) => r.id), ['aimflix-box-Disney', 'aimflix-zweite']);
+    expect(disney.last.items.single.id, 'film-zwei');
+    expect(daten.kacheln.where((k) => k.marke == 'Disney').map((k) => k.sammlungId),
+        ['box-Disney', 'zweite']);
+
+    api.defekt = 'box-Disney';
+    final teilweise = await lader.laden();
+    expect(teilweise.vollstaendig, isFalse);
+    expect(teilweise.kacheln.where((k) => k.marke == 'Disney').single.sammlungId, 'zweite');
   });
 }

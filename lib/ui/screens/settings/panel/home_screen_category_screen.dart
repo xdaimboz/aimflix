@@ -92,7 +92,7 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
             PopScope(
               canPop: false,
               child: const AlertDialog(
-                title: Text('Refreshing Custom Rows'),
+                title: Text(kAimflix ? 'Eigene Reihen werden aktualisiert' : 'Refreshing Custom Rows'), // aimflix: Deutsche Meldung.
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -104,7 +104,9 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
                     ),
                     SizedBox(height: 24),
                     Text(
-                      'Refreshing your custom rows and updating their caches...',
+                      kAimflix // aimflix: Deutsche Meldung.
+                          ? 'Deine eigenen Reihen und Zwischenspeicher werden aktualisiert …'
+                          : 'Refreshing your custom rows and updating their caches...',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
@@ -154,7 +156,7 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Refreshed your custom rows.')),
+          const SnackBar(content: Text(kAimflix ? 'Deine eigenen Reihen wurden aktualisiert.' : 'Refreshed your custom rows.')), // aimflix: Deutsche Meldung.
         );
       }
     } catch (e) {
@@ -164,7 +166,7 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
       if (mounted) {
         final detail = describeError(e, AppLocalizations.of(context));
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to refresh custom rows: $detail')),
+          SnackBar(content: Text(kAimflix ? 'Eigene Reihen konnten nicht aktualisiert werden: $detail' : 'Failed to refresh custom rows: $detail')), // aimflix: Deutsche Meldung.
         );
       }
     }
@@ -225,6 +227,7 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
                 onTap: () =>
                     context.pushSettingsScreen(const HomeRowTogglesScreen()),
               ),
+              if (!aimflixThemeAktiv) // aimflix: Der Startkopf ersetzt Moonfins Medienleiste.
               _TvSettingsListTile(
                 leading: const Icon(Icons.featured_play_list),
                 title: Text(l10n.mediaBar),
@@ -353,6 +356,7 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
                     setState(() {});
                   },
                 ),
+              if (!aimflixThemeAktiv) ...[ // aimflix: Die Startseite nutzt den eigenen Bannerverlauf.
               if (isMobileUi)
                 SwitchPreferenceTile(
                   preference: UserPreferences.homeBackdropEnabled,
@@ -375,6 +379,7 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
                   },
                   onChanged: _onHomeBackdropStyleChanged,
                 ),
+              ],
               SwitchPreferenceTile(
                 preference: UserPreferences.hideHomeMediaDescription,
                 title: l10n.hideHomeMediaDescription,
@@ -446,18 +451,18 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
               children: [
                 _TvSettingsListTile(
                   leading: const Icon(Icons.movie_outlined),
-                  title: const Text('IMDb Lists'),
-                  subtitle: const Text('Sort the IMDb chart rows.'),
+                  title: const Text(kAimflix ? 'IMDb-Listen' : 'IMDb Lists'), // aimflix: Deutsche Bezeichnung.
+                  subtitle: const Text(kAimflix ? 'Sortiere die IMDb-Reihen.' : 'Sort the IMDb chart rows.'), // aimflix: Deutsche Beschreibung.
                   onTap: () =>
                       context.pushSettingsScreen(const _ImdbListsScreen()),
                 ),
                 _TvSettingsListTile(
                   leading: const Icon(Icons.trending_up),
-                  title: const Text('TMDB Lists'),
+                  title: const Text(kAimflix ? 'TMDB-Listen' : 'TMDB Lists'), // aimflix: Deutsche Bezeichnung.
                   subtitle: Text(
                     tmdbAvailable
-                        ? 'Sort the TMDB chart rows.'
-                        : 'TMDB API key must be configured in Moonbase settings to use this feature.',
+                        ? (kAimflix ? 'Sortiere die TMDB-Reihen.' : 'Sort the TMDB chart rows.') // aimflix: Deutsche Beschreibung.
+                        : (kAimflix ? 'Für diese Funktion muss ein TMDB-API-Schlüssel in den Moonbase-Einstellungen hinterlegt sein.' : 'TMDB API key must be configured in Moonbase settings to use this feature.'),
                   ),
                   onTap: tmdbAvailable
                       ? () => context.pushSettingsScreen(const _TmdbListsScreen())
@@ -486,25 +491,29 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
                       width: 24,
                       height: 24,
                     ),
-                    title: const Text('Seerr Rows'),
-                    subtitle: const Text('Configure Seerr Discovery Rows.'),
+                    title: const Text(kAimflix ? 'Anfragen-Reihen' : 'Seerr Rows'), // aimflix: Deutsche Bezeichnung.
+                    subtitle: const Text(kAimflix ? 'Entdeckungsreihen aus den Anfragen einrichten.' : 'Configure Seerr Discovery Rows.'), // aimflix: Deutsche Beschreibung.
                     onTap: () =>
                         context.pushSettingsScreen(const _SeerrListsScreen()),
                   ),
                 _TvSettingsListTile(
                   leading: const Icon(Icons.tune_outlined),
-                  title: const Text('Custom Rows'),
+                  title: const Text(kAimflix ? 'Eigene Reihen' : 'Custom Rows'), // aimflix: Deutsche Bezeichnung.
                   subtitle: const Text(
-                    'ADVANCED: Configure customized home rows from a variety of sources.',
+                    kAimflix // aimflix: Deutsche Beschreibung.
+                        ? 'ERWEITERT: Eigene Startseiten-Reihen aus verschiedenen Quellen einrichten.'
+                        : 'ADVANCED: Configure customized home rows from a variety of sources.',
                   ),
                   onTap: () =>
                       context.pushSettingsScreen(const _CustomListsScreen()),
                 ),
                 EnumPreferenceTile<MediaTypeBadgeBehavior>(
                   preference: UserPreferences.mediaTypeBadgeBehavior,
-                  title: 'Media type badges',
+                  title: kAimflix ? 'Medientyp-Kennzeichen' : 'Media type badges', // aimflix: Deutsche Bezeichnung.
                   description:
-                      'Show MOVIE / SERIES labels on external home-row cards',
+                      kAimflix // aimflix: Deutsche Beschreibung.
+                          ? 'Zeigt Film-/Serien-Hinweise auf externen Startseiten-Karten'
+                          : 'Show MOVIE / SERIES labels on external home-row cards',
                   icon: Icons.info_outline,
                   labelOf: (behavior) =>
                       _mediaTypeBadgeBehaviorLabel(l10n, behavior),
@@ -515,9 +524,11 @@ class _HomeScreenCategoryScreenState extends State<_HomeScreenCategoryScreen> {
                 ),
                 _TvSettingsListTile(
                   leading: const Icon(Icons.refresh),
-                  title: const Text('Refresh Custom Rows'),
+                  title: const Text(kAimflix ? 'Eigene Reihen aktualisieren' : 'Refresh Custom Rows'), // aimflix: Deutsche Bezeichnung.
                   subtitle: const Text(
-                    'Force a full update of the custom row caches.',
+                    kAimflix // aimflix: Deutsche Beschreibung.
+                        ? 'Erzwingt eine vollständige Aktualisierung der eigenen Reihen.'
+                        : 'Force a full update of the custom row caches.',
                   ),
                   onTap: _refreshCustomRows,
                 ),

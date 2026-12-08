@@ -184,7 +184,7 @@ class VideoPlayerScreen extends StatefulWidget {
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     with WidgetsBindingObserver, WindowListener, ImmersiveSystemUi, HingeAware {
-  static const _streamLoadingLabel = 'Loading Stream...';
+  static String get _streamLoadingLabel => aimflixThemeAktiv ? 'Stream wird geladen …' : 'Loading Stream...'; // aimflix: Gilt für alle Ladephasen.
 
   /// How long away counts as having moved on rather than stepped out.
   static const _staleSuspendExit = Duration(minutes: 30);
@@ -4817,12 +4817,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       case PlaybackBringupPhase.preparing:
         return _streamLoadingLabel;
       case PlaybackBringupPhase.stoppingPrevious:
+        if (aimflixThemeAktiv) return 'Vorherige Wiedergabe wird beendet …'; // aimflix: Ladezustand.
         return 'Stopping previous playback...';
       case PlaybackBringupPhase.resolving:
       case PlaybackBringupPhase.opening:
       case PlaybackBringupPhase.waitingForReady:
         return _streamLoadingLabel;
       case PlaybackBringupPhase.seekingResume:
+        if (aimflixThemeAktiv) return 'Wiedergabeposition wird wiederhergestellt …'; // aimflix: Ladezustand.
         return 'Restoring position...';
       default:
         return _streamLoadingLabel;
@@ -5183,7 +5185,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           right: AppSpacing.spaceLg,
           bottom: AppSpacing.spaceMd,
         ),
-        decoration: const BoxDecoration(
+        decoration: aimflixThemeAktiv ? null : const BoxDecoration( // aimflix: Der OSD-Verlauf deckt den oberen Rand ab.
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -5488,7 +5490,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               left: AppSpacing.spaceLg,
               right: AppSpacing.spaceLg,
             ),
-            decoration: const BoxDecoration(
+            decoration: aimflixThemeAktiv ? null : const BoxDecoration( // aimflix: Der OSD-Verlauf deckt den unteren Rand ab.
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
@@ -5536,7 +5538,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               left: AppSpacing.spaceLg,
               right: AppSpacing.spaceLg,
             ),
-            decoration: const BoxDecoration(
+            decoration: aimflixThemeAktiv ? null : const BoxDecoration( // aimflix: Der OSD-Verlauf deckt den unteren Rand ab.
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,

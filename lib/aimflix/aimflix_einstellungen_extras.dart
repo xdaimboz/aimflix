@@ -3,12 +3,22 @@ part of '../ui/screens/settings/settings_side_panel.dart';
 class _AimflixExtras extends StatelessWidget {
   const _AimflixExtras();
 
+  BuildContext? _panelKontext(BuildContext context) {
+    BuildContext? panel;
+    context.visitAncestorElements((element) {
+      if (element.widget is SettingsPanel) {
+        panel = element;
+        return false;
+      }
+      return true;
+    });
+    return panel;
+  }
+
   // Das schwebende Panel vor dem Wechsel schließen. Von der eigenständigen
   // Einstellungsroute aus führt Zurück wie gewohnt wieder zu den Einstellungen.
   void _schliessePanel(BuildContext context) {
-    if (context.findAncestorWidgetOfExactType<SettingsPanel>() == null) {
-      return;
-    }
+    if (_panelKontext(context) == null) return;
     final navigator = Navigator.of(context, rootNavigator: true);
     if (navigator.canPop()) navigator.pop();
   }
@@ -51,8 +61,27 @@ class _AimflixExtras extends StatelessWidget {
                   leading: const Icon(Icons.shuffle_rounded),
                   title: const Text('Zufall'),
                   onTap: () {
-                    _schliessePanel(context);
-                    showShuffleOverlay(context);
+                    final panel = _panelKontext(context);
+                    if (panel == null) {
+                      unawaited(showShuffleOverlay(context));
+                      return;
+                    }
+                    final route = ModalRoute.of(panel);
+                    if (route != null && !route.isActive) return;
+                    final navigator = Navigator.of(context, rootNavigator: true);
+                    if (navigator.canPop()) navigator.pop();
+                    final geschlossen = route?.completed ?? Future<void>.value();
+                    unawaited(geschlossen.whenComplete(() async {
+                      if (!navigator.mounted) return;
+                      await showShuffleOverlay(navigator.context);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!navigator.mounted) return;
+                        final fokus = FocusManager.instance.primaryFocus;
+                        if (fokus == null || fokus is FocusScopeNode || fokus.context == null) {
+                          NavigationLayout.focusNavbar();
+                        }
+                      });
+                    }));
                   },
                 ),
               ],

@@ -126,6 +126,35 @@ void main() {
     expect(aufrufe, 1);
   });
 
+  testWidgets('Ein Plakat ohne Bild zeigt den Titel in der Bildfläche', (tester) async {
+    await zeigen(tester, _Modell(_item('Sammlung', 'BoxSet', {}), [_item('Aufbruch', 'Movie', {})]));
+    final plakat = find.descendant(of: find.byKey(const ValueKey('Aufbruch')),
+        matching: find.byType(AspectRatio));
+    expect(find.descendant(of: plakat, matching: find.text('Aufbruch')), findsOneWidget);
+  });
+
+  testWidgets('Beim Hochscrollen bleibt der Fokusrahmen unterhalb der Ausblendzone', (tester) async {
+    final filme = [for (var i = 0; i < 32; i++) _item('$i', 'Movie', {'ProductionYear': 2000 + i})];
+    await zeigen(tester, _Modell(_item('Sammlung', 'BoxSet', {}), filme));
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+    }
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+    }
+    final karte = find.byKey(const ValueKey('0'));
+    final bild = find.descendant(of: karte, matching: find.byType(AspectRatio));
+    expect(Focus.of(tester.element(bild)).hasPrimaryFocus, isTrue);
+    expect(tester.getRect(karte).top,
+        greaterThanOrEqualTo(TopToolbar.baseHeightFor(tester.element(karte)) + 48));
+    expect(find.descendant(
+      of: karte,
+      matching: find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration == aimflixFokusrahmen),
+    ), findsOneWidget);
+  });
+
   testWidgets('Vor der ersten Sammlungsantwort bleiben Anzahl, Leerhinweis und Leistenfokus aus', (tester) async {
     var aufrufe = 0;
     NavigationLayout.focusNavbarNotifier.value = () { aufrufe++; };
@@ -157,9 +186,9 @@ void main() {
     expect(find.text(box.name), findsNothing);
     expect(find.text('2 Filme'), findsOneWidget);
     expect(find.text('Eine Sammlung'), findsOneWidget);
-    expect(tester.getTopLeft(find.text(spaet.name)).dx,
-        lessThan(tester.getTopLeft(find.text(frueh.name)).dx));
-    expect(Focus.of(tester.element(find.text(spaet.name))).hasPrimaryFocus, isTrue);
+    expect(tester.getTopLeft(find.byKey(ValueKey(spaet.id))).dx,
+        lessThan(tester.getTopLeft(find.byKey(ValueKey(frueh.id))).dx));
+    expect(Focus.of(tester.element(find.text(spaet.name).first)).hasPrimaryFocus, isTrue);
     for (final label in ['Abspielen', 'Besetzung', 'Regisseur']) {
       expect(find.text(label), findsNothing);
     }
@@ -184,7 +213,7 @@ void main() {
     antwort.complete({'Items': [{'Id': 'Film', 'ProviderIds': {'Tmdb': '1726'}}]});
     await tester.pumpAndSettle();
     expect(find.text('1 Film'), findsOneWidget);
-    expect(find.text('Film'), findsOneWidget);
+    expect(find.byKey(const ValueKey('Film')), findsOneWidget);
   });
 
   testWidgets('120 fehlende IDs werden blockweise für die Timeline zusammengeführt', (tester) async {
@@ -205,8 +234,9 @@ void main() {
     expect(bloecke.map((b) => b.length), [50, 50, 20]);
     expect(bloecke.expand((b) => b), filme.map((f) => f.id));
     expect(find.text('120 Filme'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('119')).dx, lessThan(tester.getTopLeft(find.text('60')).dx));
-    expect(tester.getTopLeft(find.text('60')).dx, lessThan(tester.getTopLeft(find.text('0')).dx));
+    double links(String id) => tester.getTopLeft(find.byKey(ValueKey(id))).dx;
+    expect(links('119'), lessThan(links('60')));
+    expect(links('60'), lessThan(links('0')));
   });
 
   testWidgets('Bei 120 fehlenden IDs stoppt der erste Fehler die weiteren Blöcke', (tester) async {
@@ -267,7 +297,8 @@ void main() {
         w.imageUrl == modell.imageApi.getBackdropImageUrl(id));
     expect(find.text(box.name), findsOneWidget);
     expect(bild('eins'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('eins')).dx, lessThan(tester.getTopLeft(find.text('zwei')).dx));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('eins'))).dx,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('zwei'))).dx));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 240));
@@ -295,7 +326,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
-    expect(Focus.of(tester.element(find.text('Bonus'))).hasPrimaryFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('Bonus').first)).hasPrimaryFocus, isTrue);
     final karte = find.byKey(const ValueKey('Bonus'));
     final rahmen = tester.getRect(karte);
     expect(rahmen.top, greaterThanOrEqualTo(TopToolbar.baseHeightFor(tester.element(karte))));

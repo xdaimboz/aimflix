@@ -26,11 +26,19 @@ class AimflixReihenKonfig {
         Map<String, int>.from(json['grenzen'] as Map),
       );
 
-  static final _ersteLadung = rootBundle.loadString('assets/aimflix/reihen.json')
-      .then((text) => AimflixReihenKonfig.fromJson(jsonDecode(text) as Map<String, dynamic>));
+  static Future<AimflixReihenKonfig>? _ladung;
   // Spätere Aufrufer erhalten den Wert in ihrer eigenen Zone.
   static AimflixReihenKonfig? _gespeichert;
-  static Future<AimflixReihenKonfig> laden() async => _gespeichert ??= await _ersteLadung;
+  static Future<AimflixReihenKonfig> laden() async => _gespeichert ?? (_ladung ??= _lesen());
+
+  static Future<AimflixReihenKonfig> _lesen() async {
+    try {
+      final text = await rootBundle.loadString('assets/aimflix/reihen.json', cache: false);
+      return _gespeichert = AimflixReihenKonfig.fromJson(jsonDecode(text) as Map<String, dynamic>);
+    } finally {
+      _ladung = null;
+    }
+  }
 
   static Future<AimflixReihenKonfig> ausSpeicher() => laden();
 }

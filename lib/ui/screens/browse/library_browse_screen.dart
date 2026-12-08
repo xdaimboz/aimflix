@@ -29,6 +29,7 @@ import '../../../util/focus/dpad_keys.dart';
 import '../../../util/focus/grid_focus_node_mixin.dart';
 import '../../../util/focus/grid_section_target.dart';
 import '../../../util/platform_detection.dart';
+import '../../../aimflix/aimflix_formate.dart'; // aimflix: Laufzeiten und Dezimalzahlen.
 import '../../../aimflix/aimflix_theme.dart'; // aimflix: Hoch fuehrt in die Leiste
 import '../../../aimflix/aimflix_sammlung_bild.dart'; // aimflix: Filmbild für BoxSets.
 import '../../widgets/navigation_layout.dart'; // aimflix
@@ -2271,6 +2272,9 @@ class _LibraryBrowseScreenState extends State<LibraryBrowseScreen>
     if (item.officialRating != null) parts.add(item.officialRating!);
     final rt = item.runtime;
     if (rt != null) {
+      if (aimflixThemeAktiv) { // aimflix: Einheitliche Laufzeit.
+        parts.add(aimflixLaufzeit(rt));
+      } else {
       final h = rt.inHours;
       final m = rt.inMinutes % 60;
       if (h > 0) {
@@ -2278,11 +2282,12 @@ class _LibraryBrowseScreenState extends State<LibraryBrowseScreen>
       } else {
         parts.add('${m}m');
       }
+      }
     }
     final resolution = item.videoResolution;
     if (resolution != null) parts.add('• $resolution');
     if (item.communityRating != null) {
-      parts.add('★ ${item.communityRating!.toStringAsFixed(1)}');
+      parts.add('★ ${aimflixThemeAktiv ? aimflixDezimal(item.communityRating!, 1) : item.communityRating!.toStringAsFixed(1)}'); // aimflix: Dezimalkomma.
     }
     return parts.isEmpty ? null : parts.join('  ');
   }
@@ -2405,7 +2410,7 @@ class _LibraryHeader extends StatelessWidget {
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.start,
             children: [
-              if (PlatformDetection.isTV)
+              if (PlatformDetection.isTV && !aimflixThemeAktiv) // aimflix: Die feste Leiste bietet bereits „Startseite“.
                 FocusableToolbarButton(
                   focusNode: homeFocusNode,
                   icon: Icons.home,
@@ -2415,7 +2420,7 @@ class _LibraryHeader extends StatelessWidget {
                   onTap: () => context.go(Destinations.home),
                   onUpKey: _focusSearch,
                 )
-              else
+              else if (!PlatformDetection.isTV)
                 FocusableToolbarButton(
                   focusNode: homeFocusNode,
                   icon: Icons.arrow_back,
@@ -2425,8 +2430,10 @@ class _LibraryHeader extends StatelessWidget {
                   onTap: onBack,
                   onUpKey: _focusSearch,
                 ),
+              if (!PlatformDetection.isTV || !aimflixThemeAktiv) // aimflix: Kein Leerraum ohne Home-Knopf.
               SizedBox(width: 2 * desktopScale),
               FocusableToolbarButton(
+                focusNode: PlatformDetection.isTV && aimflixThemeAktiv ? homeFocusNode : null, // aimflix: Erster Kopfknopf übernimmt den Startfokus.
                 icon: Icons.sort,
                 size: 30 * desktopScale,
                 iconSize: 20 * desktopScale,
@@ -2651,7 +2658,7 @@ class _MetadataRow extends StatelessWidget {
       if (rt != null) {
         final h = rt.inHours;
         final m = rt.inMinutes % 60;
-        final timeStr = h > 0 ? '${h}h ${m}m' : '${m}m';
+        final timeStr = aimflixThemeAktiv ? aimflixLaufzeit(rt) : (h > 0 ? '${h}h ${m}m' : '${m}m'); // aimflix: Einheitliche Laufzeit.
         children.add(_infoText(timeStr));
       }
     }
@@ -2668,7 +2675,7 @@ class _MetadataRow extends StatelessWidget {
             borderRadius: AppRadius.circular(4),
           ),
           child: Text(
-            continuing ? 'Continuing' : 'Ended',
+            aimflixThemeAktiv ? (continuing ? AppLocalizations.of(context).continuing : AppLocalizations.of(context).ended) : (continuing ? 'Continuing' : 'Ended'), // aimflix: Serienstatus auf Deutsch.
             style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w900,

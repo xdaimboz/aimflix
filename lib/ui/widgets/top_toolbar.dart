@@ -651,10 +651,8 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   Widget build(BuildContext context) {
     // aimflix: Die ganze Leiste einschließlich TV-Overscan erhält den LG-Hintergrund.
     final toolbar = _buildToolbar(context);
-    // aimflix: Auf Home bleibt das Banner bis unter den oberen Lesbarkeitsverlauf sichtbar.
-    // aimflix: Sammlungsseiten zeigen ihr Bild ebenfalls unter der Leiste.
-    if (aimflixThemeAktiv &&
-        (widget.activeRoute == Destinations.home || _AimflixUeberBild.aktiv(context))) {
+    // aimflix: Auf Sammlungsseiten schützt der Verlauf die Schrift über dem Bild.
+    if (aimflixThemeAktiv && _AimflixUeberBild.aktiv(context)) {
       return Material(
         type: MaterialType.transparency,
         child: DecoratedBox(
@@ -668,6 +666,10 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
           child: toolbar,
         ),
       );
+    }
+    // aimflix: Auf Home scrollt der Lesbarkeitsverlauf mit dem Banner weg.
+    if (aimflixThemeAktiv && widget.activeRoute == Destinations.home) {
+      return Material(type: MaterialType.transparency, child: toolbar);
     }
     return aimflixThemeAktiv
         ? Material(color: aimflixThemeSpec.colors.background, child: toolbar)

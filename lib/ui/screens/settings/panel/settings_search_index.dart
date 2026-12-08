@@ -257,7 +257,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
   );
   final imdbLists = _SearchSection(
     slug: 'imdb',
-    path: [l10n.appearance, l10n.homeScreen, 'IMDb Lists'],
+    path: [l10n.appearance, l10n.homeScreen, kAimflix ? 'IMDb-Listen' : 'IMDb Lists'], // aimflix: Deutsche Bezeichnung.
     icon: Icons.list_alt,
     open: () => push(const _ImdbListsScreen()),
   );
@@ -269,7 +269,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
   );
   final tmdbLists = _SearchSection(
     slug: 'tmdb',
-    path: [l10n.appearance, l10n.homeScreen, 'TMDB Lists'],
+    path: [l10n.appearance, l10n.homeScreen, kAimflix ? 'TMDB-Listen' : 'TMDB Lists'], // aimflix: Deutsche Bezeichnung.
     icon: Icons.list_alt,
     open: () => push(const _TmdbListsScreen()),
   );
@@ -281,13 +281,13 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
   );
   final seerrLists = _SearchSection(
     slug: 'seerr-rows',
-    path: [l10n.appearance, l10n.homeScreen, 'Seerr Rows'],
+    path: [l10n.appearance, l10n.homeScreen, kAimflix ? 'Anfragen-Reihen' : 'Seerr Rows'], // aimflix: Deutsche Bezeichnung.
     icon: Icons.list_alt,
     open: () => push(const _SeerrListsScreen()),
   );
   final customRows = _SearchSection(
     slug: 'custom-rows',
-    path: [l10n.appearance, l10n.homeScreen, 'Custom Rows'],
+    path: [l10n.appearance, l10n.homeScreen, kAimflix ? 'Eigene Reihen' : 'Custom Rows'], // aimflix: Deutsche Bezeichnung.
     icon: Icons.dashboard_customize,
     open: () => push(const _CustomListsScreen()),
   );
@@ -455,7 +455,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
   );
   final diagnostics = _SearchSection(
     slug: 'diagnostics',
-    path: [l10n.aboutTitle, 'Diagnostics & Logging'],
+    path: [l10n.aboutTitle, kAimflix ? 'Diagnose & Protokolle' : 'Diagnostics & Logging'], // aimflix: Deutsche Bezeichnung.
     icon: Icons.bug_report,
     open: () => push(const DiagnosticsSettingsScreen()),
   );
@@ -703,6 +703,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
     ],
 
     details.screen(keywords: ['movie page', 'show page', 'item page']),
+    if (!aimflixThemeAktiv) ...[ // aimflix: Detailstile und Hintergrundoptionen wirken unter aimflix nicht.
     details.leaf('pref_detail_screen_style', l10n.detailScreenStyle, keywords: [
       'classic',
       'modern',
@@ -737,6 +738,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       subtitle: l10n.showTechnicalDetailsSubtitle,
       keywords: ['codec', 'bitrate info'],
     ),
+    ],
     details.leaf(
       'pref_detail_trailers_external',
       l10n.openTrailersExternally,
@@ -755,6 +757,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       subtitle: l10n.hideDetailsMediaDescriptionSubtitle,
       keywords: ['spoiler', 'description', 'overview'],
     ),
+    if (!aimflixThemeAktiv) // aimflix: Nur für Moonfins Classic-Detailseite.
     details.leaf(
       'pref_detail_use_series_thumbnails',
       l10n.detailUseSeriesThumbnails,
@@ -814,6 +817,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       'favorite',
       'playlist',
     ]),
+    if (!aimflixThemeAktiv) // aimflix: Die Metadatenzeile ist im Detailkopf fest.
     detailMetadata.screen(keywords: [
       'metadata',
       'release date',
@@ -853,6 +857,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
     ]),
 
     navigation.screen(keywords: ['navbar', 'toolbar', 'sidebar']),
+    if (!aimflixThemeAktiv) ...[ // aimflix: Leistenstil und Moonfin-Leistenknöpfe entfallen unter aimflix.
     navigation.leaf('pref_navbar_position', l10n.navigationStyle, keywords: [
       'navbar position',
       'top',
@@ -927,6 +932,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       subtitle: l10n.settingsAlwaysExpandNavbarLabels,
       keywords: ['labels'],
     ),
+    ],
     if (seerrAvailable)
       navigation.leaf(
         'pref_show_seerr_button',
@@ -941,7 +947,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
         subtitle: l10n.showCalendarButtonSubtitle,
         keywords: ['sonarr', 'radarr'],
       ),
-    if (friendsAvailable)
+    if (!aimflixThemeAktiv && friendsAvailable) // aimflix: Freunde-Knopf gibt es in der aimflix-Leiste nicht.
       navigation.leaf(
         'pref_show_friends_button',
         l10n.friendsShowButton,
@@ -1020,6 +1026,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
         l10n.homeRowInfoOverlay,
         subtitle: l10n.showTitleMetadataOnHomeRows,
       ),
+    if (!aimflixThemeAktiv) // aimflix: Die Startseite nutzt den eigenen Bannerverlauf.
     home.leaf(
       'pref_show_home_backdrop',
       l10n.homeScreenBackdrop,
@@ -1181,8 +1188,8 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       ),
     rowToggles.leaf(
       'pref_display_rewatch_row',
-      'Display Rewatch Row',
-      subtitle: 'Show Rewatch row in Home Sections',
+      kAimflix ? 'Reihe „Erneut ansehen“ anzeigen' : 'Display Rewatch Row', // aimflix: Deutsche Bezeichnung.
+      subtitle: kAimflix ? 'Zeigt die Reihe „Erneut ansehen“ in den Startseiten-Abschnitten an' : 'Show Rewatch row in Home Sections', // aimflix: Deutsche Beschreibung.
       keywords: ['watch again'],
     ),
     rowToggles.leaf(
@@ -1370,6 +1377,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       keywords: ['unplayed'],
     ),
 
+    if (!aimflixThemeAktiv) ...[ // aimflix: Der Startkopf ersetzt Moonfins Medienleiste.
     mediaBar.screen(keywords: ['featured', 'carousel', 'banner', 'hero']),
     mediaBar.leaf('mediaBarMode', l10n.mediaBarMode),
     mediaBar.leaf('mediaBarContentType', l10n.contentType, keywords: [
@@ -1479,6 +1487,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       subtitle: l10n.trailerCaptionsDescription,
       keywords: ['subtitles'],
     ),
+    ],
 
 
     seasonal.screen(
@@ -2063,7 +2072,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
     automation.leaf(
       'enable_still_watching',
       l10n.stillWatchingPrompt,
-      subtitle: 'Prompt to Continue Watching after X consecutive episodes.',
+      subtitle: kAimflix ? 'Fragt nach mehreren Folgen in Folge, ob du noch weiterschaust.' : 'Prompt to Continue Watching after X consecutive episodes.', // aimflix: Deutsche Beschreibung.
       keywords: ['are you still watching'],
     ),
 
@@ -2404,7 +2413,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
     diagnostics.screen(keywords: ['logs', 'report', 'debug']),
     diagnostics.leaf(
       'pref_crash_reports_enabled',
-      'Send Crash Reports to Server',
+      kAimflix ? 'Absturzberichte an Server senden' : 'Send Crash Reports to Server', // aimflix: Deutsche Bezeichnung.
       keywords: ['error', 'bug', 'crashes'],
     ),
   ];
@@ -2421,3 +2430,17 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
 
   return entries;
 }
+
+// aimflix: Suchindex für beide Themes direkt prüfbar halten.
+@visibleForTesting
+Set<String> settingsSearchIdsForTesting(AppLocalizations l10n) => {
+  for (final entry in _buildSettingsSearchIndex(
+    l10n: l10n,
+    showAdmin: false,
+    showThemeEditor: false,
+    push: (_) {},
+    openAdmin: () {},
+    openThemeEditor: () {},
+  ))
+    entry.id,
+};

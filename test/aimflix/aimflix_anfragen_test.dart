@@ -90,9 +90,9 @@ SeerrRequest _request(int id, String date, {
       ),
     );
 
-Future<void> _pump(WidgetTester tester) async {
+Future<void> _pump(WidgetTester tester, {Size size = const Size(1920, 1080)}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1920, 1080);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   final router = GoRouter(
     initialLocation: Destinations.seerrRequests,
@@ -185,6 +185,22 @@ void main() {
     await _key(tester, LogicalKeyboardKey.arrowUp);
     await _key(tester, LogicalKeyboardKey.select);
     expect(find.text('/seerr/media/3?mediaType=tv'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Fortschrittstext bleibt am TV lesbar und Plakate tragen den abgerundeten Fokusrahmen', (tester) async {
+    repo.rows['processing'] = [_request(3, '2026-11-01', download: true)];
+    await _pump(tester, size: const Size(1150, 647));
+    expect(tester.takeException(), isNull);
+    final info = tester.widget<Text>(find.text('angefragt von Liam')).style!.fontSize!;
+    final fortschritt = tester.widget<Text>(find.descendant(
+      of: find.byType(SeerrDownloadProgressBar),
+      matching: find.text('75%'),
+    )).style!.fontSize!;
+    expect(info, greaterThanOrEqualTo(12));
+    expect(fortschritt, greaterThanOrEqualTo(info));
+    expect(find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration == aimflixFokusrahmen), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is ClipRRect && w.borderRadius == aimflixThemeSpec.borders.cardRadius), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -429,7 +445,15 @@ void main() {
       await _pump(tester);
       expect(find.text('Anfragen sind gerade nicht erreichbar.'), findsOneWidget);
       expect(repo.reads, isEmpty);
-      expect(navbar, 1);
+      expect(navbar, 0);
+      expect(Focus.of(tester.element(find.text('Erneut versuchen'))).hasPrimaryFocus, isTrue);
+      repo.signedIn = true;
+      repo.enabled = true;
+      repo.sessionExpired = false;
+      repo.rows['pending'] = [_request(9, '2026-11-01', pending: true)];
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(find.text('Erneut versuchen'), findsNothing);
+      expect(find.text('Titel 9'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   }

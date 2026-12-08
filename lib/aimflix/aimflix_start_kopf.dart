@@ -173,11 +173,13 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
     final oben = a == _Aktion.favorit || a == _Aktion.gesehen;
     if (key.isLeftKey || key.isRightKey) {
       final schritt = key.isRightKey ? 1 : -1;
-      final ziel = a.index + schritt;
-      if (ziel < 0 || ziel >= _Aktion.values.length) {
+      final zeile = oben ? const [_Aktion.favorit, _Aktion.gesehen]
+          : const [_Aktion.abspielen, _Aktion.infos];
+      final ziel = zeile.indexOf(a) + schritt;
+      if (ziel < 0 || ziel >= zeile.length) {
         _wechsel(schritt);
       } else {
-        _fokus(_Aktion.values[ziel]).requestFocus();
+        _fokus(zeile[ziel]).requestFocus();
       }
     } else if (key.isUpKey && !oben) {
       _fokus(_Aktion.favorit).requestFocus();
@@ -309,12 +311,26 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
     _bannerBreite = breite;
     final t = _titel[_aktuell];
     final (:hintergrund, :logo) = _bildUrls(t, breite);
-    final name = Text(
-      t.name,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: Colors.white, fontSize: 76 * s, fontWeight: FontWeight.bold),
+    final titelSchrift = 76 * s;
+    final textSkala = titelSchrift > 0
+        ? math.max(1.0, MediaQuery.textScalerOf(context).scale(titelSchrift) / titelSchrift)
+        : 1.0;
+    final name = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: breite * .4 * textSkala),
+        child: Text(
+          t.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: Colors.white, fontSize: titelSchrift, fontWeight: FontWeight.bold),
+        ),
+      ),
     );
+    final leistenHoehe = TopToolbar.baseHeightFor(context);
+    final links = 64 * s;
+    final inhaltsBreite = breite * .68 - links;
     return Focus(
       canRequestFocus: false,
       onFocusChange: (fokus) {
@@ -341,8 +357,17 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
             colors: [_hintergrund, _durchsichtig], stops: [0, .55],
           ))),
           Positioned(
-            left: 64 * s, right: breite * .32, bottom: 64 * s,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            top: 0, left: 0, right: 0, height: leistenHoehe + MediaQuery.paddingOf(context).top,
+            child: const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+              begin: Alignment.topCenter, end: Alignment.bottomCenter,
+              colors: [Color(0xB3000000), Color(0x00000000)],
+            ))),
+          ),
+          Positioned(
+            left: links, width: inhaltsBreite, top: leistenHoehe, bottom: 64 * s,
+            child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.bottomLeft,
+              child: SizedBox(width: inhaltsBreite, child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start, children: [
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: breite * .4, maxHeight: hoehe * .25),
                 child: logo == null
@@ -373,15 +398,19 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
                   ),
                 ),
               SizedBox(height: 18 * s),
-              Row(children: [
-                _bannerKnopf(t, _Aktion.abspielen, s),
-                SizedBox(width: 14 * s),
-                _bannerKnopf(t, _Aktion.infos, s),
-              ]),
-            ]),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _bannerKnopf(t, _Aktion.abspielen, s),
+                  SizedBox(width: 14 * s),
+                  _bannerKnopf(t, _Aktion.infos, s),
+                ]),
+              ),
+            ]))),
           ),
           Positioned(
-            top: TopToolbar.baseHeightFor(context) + 12 * s, right: 64 * s,
+            top: leistenHoehe + 12 * s, right: 64 * s,
             left: breite * .55,
             child: _titelNavigation(s),
           ),
@@ -392,11 +421,11 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
 
   Widget _angaben(AimflixBannerTitel t, double s) {
     final text = [
-      if (t.bewertung != null) '★ ${t.bewertung!.toStringAsFixed(1)}',
+      if (t.bewertung != null) '★ ${t.bewertung!.toStringAsFixed(1).replaceAll('.', ',')}',
       if (t.kritik != null) '${t.kritik!.round()} %',
       if (t.fsk?.trim().isNotEmpty == true) t.fsk!.trim(),
       if (t.jahr != null) '${t.jahr}',
-      if (t.minuten != null) '${t.minuten} min',
+      if ((t.minuten ?? 0) > 0) '${t.minuten} min',
     ].join(' · ');
     return Row(children: [
       if (text.isNotEmpty) ...[
@@ -464,7 +493,7 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
         autofocus: abspielen,
         label: label,
         aktiv: rund ? aktiv : null,
-        ringPlatz: abspielen ? 6 : 0,
+        ringPlatz: 6,
         radius: radius,
         richtung: (key) => _bannerTaste(a, key),
         druck: () {

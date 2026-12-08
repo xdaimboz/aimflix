@@ -47,38 +47,51 @@ class _NavigationCategoryScreenState extends State<_NavigationCategoryScreen> {
   }
 
   // aimflix: Schlanke Navigationsseite; Position, Deckkraft und Knöpfe wertet die aimflix-Leiste nicht aus.
-  Widget _aimflixNavigation(AppLocalizations l10n, bool seerrEnabledOnAccount) => Scaffold(
-    appBar: buildSettingsAppBar(context, Text(l10n.navigationBar)),
-    body: ListView(
-      children: [
-        _SectionHeader(l10n.navButtons),
-        adaptiveListSection(
-          children: [
-            if (seerrEnabledOnAccount && _syncService.seerrAvailable)
-              SwitchPreferenceTile(
-                key: const ValueKey(BottomNavTab.discover),
-                preference: UserPreferences.showSeerrButton,
-                title: 'Anfragen in der Leiste',
-                subtitle: 'Zeigt „Anfragen“ oben in der Leiste',
-                iconBuilder: (size, color) => Image.asset(
-                  'assets/icons/seerr.png',
-                  width: size,
-                  height: size,
+  Widget _aimflixNavigation(AppLocalizations l10n, bool seerrEnabledOnAccount) {
+    final showSeerr = seerrEnabledOnAccount && _syncService.seerrAvailable;
+    final showCalendar = _syncService.calendarAvailable; // aimflix: Extras wertet diesen Schalter aus.
+    return Scaffold(
+      appBar: buildSettingsAppBar(context, Text(l10n.navigationBar)),
+      body: ListView(
+        children: [
+          _SectionHeader(l10n.navButtons),
+          adaptiveListSection(
+            children: [
+              if (showSeerr)
+                SwitchPreferenceTile(
+                  key: const ValueKey(BottomNavTab.discover),
+                  preference: UserPreferences.showSeerrButton,
+                  title: 'Anfragen in der Leiste',
+                  subtitle: 'Zeigt „Anfragen“ oben in der Leiste',
+                  iconBuilder: (size, color) => Image.asset(
+                    'assets/icons/seerr.png',
+                    width: size,
+                    height: size,
+                  ),
+                  onChanged: _pushPersonalizationSync,
                 ),
-                onChanged: _pushPersonalizationSync,
-              )
-            else // aimflix: Ohne Seerr führt OK aus der leeren Kategorie zurück.
-              _TvSettingsListTile(
-                autofocus: true,
-                title: const Text('Hier gibt es nichts einzustellen.'),
-                trailing: const SizedBox.shrink(), // aimflix: Der Hinweis öffnet keine Unterseite.
-                onTap: () => Navigator.of(context).maybePop(),
-              ),
-          ],
-        ),
-      ],
-    ),
-  );
+              if (showCalendar) // aimflix: Kalender-Schalter für die Extras-Sektion.
+                SwitchPreferenceTile(
+                  key: const ValueKey(BottomNavTab.calendar),
+                  preference: UserPreferences.showCalendarButton,
+                  title: l10n.showCalendarButton,
+                  subtitle: l10n.showCalendarButtonSubtitle,
+                  icon: Icons.calendar_month_rounded,
+                  onChanged: _pushPersonalizationSync,
+                ),
+              if (!showSeerr && !showCalendar) // aimflix: Ohne Schalter führt OK aus der leeren Kategorie zurück.
+                _TvSettingsListTile(
+                  autofocus: true,
+                  title: const Text('Hier gibt es nichts einzustellen.'),
+                  trailing: const SizedBox.shrink(), // aimflix: Der Hinweis öffnet keine Unterseite.
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

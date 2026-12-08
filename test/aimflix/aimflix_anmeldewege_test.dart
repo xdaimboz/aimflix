@@ -22,6 +22,8 @@ import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/ui/navigation/destinations.dart';
 import 'package:moonfin/ui/screens/auth/server_screen.dart';
 import 'package:moonfin/ui/screens/auth/server_select_screen.dart';
+import 'package:moonfin/ui/theme/app_theme.dart';
+import 'package:moonfin/ui/widgets/profile_carousel.dart';
 import 'package:moonfin/ui/widgets/user_menu_dialog.dart';
 import 'package:moonfin/util/platform_detection.dart';
 import 'package:moonfin_design/moonfin_design.dart' show ThemeRegistry;
@@ -74,7 +76,7 @@ void main() {
     await GetIt.instance.reset();
   });
 
-  Future<void> zeigen(WidgetTester tester, Widget seite) async {
+  Future<void> zeigen(WidgetTester tester, Widget seite, {ThemeData? theme}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1920, 1080);
     addTearDown(tester.view.reset);
@@ -85,6 +87,7 @@ void main() {
     addTearDown(router.dispose);
     await tester.pumpWidget(MaterialApp.router(
       routerConfig: router, locale: const Locale('de'),
+      theme: theme,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
     ));
@@ -157,5 +160,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Startfluss'), findsOneWidget);
     verify(() => repo.deleteServer('fest')).called(1);
+  });
+
+  testWidgets('Profilmenü nutzt den weißen aimflix-Fokus statt rotem Akzent', (tester) async {
+    when(() => repo.servers).thenReturn([server]);
+    when(() => sitzung.activeSiloSiblingCount).thenReturn(0);
+    when(() => store.getUsers('fest')).thenAnswer((_) => [
+      for (final id in ['a', 'b'])
+        PrivateUser(id: id, name: id, serverId: 'fest', accessToken: '',
+            lastUsed: DateTime.utc(2026)),
+    ]);
+    await zeigen(
+      tester,
+      Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () => showUserMenu(context), child: const Text('Menü')),
+      )),
+      theme: AppTheme.buildTheme(aimflixThemeSpec),
+    );
+    await tester.tap(find.text('Menü'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ProfileAvatar>(find.byType(ProfileAvatar).first).ringColor,
+        aimflixThemeSpec.borders.focusBorder.color);
+    final l10n = AppLocalizations.of(tester.element(find.text('Menü')));
+    for (final label in [l10n.signOut, l10n.signOutAllUsers]) {
+      Focus.of(tester.element(find.text(label))).requestFocus();
+      await tester.pumpAndSettle();
+      final deko = tester.widget<AnimatedContainer>(
+        find.ancestor(of: find.text(label), matching: find.byType(AnimatedContainer)).first,
+      ).decoration as BoxDecoration;
+      expect(deko.border, aimflixFokusrahmen.border, reason: label);
+      expect(deko.borderRadius, aimflixFokusrahmen.borderRadius, reason: label);
+      expect(deko.boxShadow, isNull, reason: label);
+    }
   });
 }

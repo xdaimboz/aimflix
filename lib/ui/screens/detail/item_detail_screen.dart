@@ -23,6 +23,7 @@ import 'package:server_core/server_core.dart';
 
 // aimflix: Der Detailkopf richtet sich nach dem aktuell gewählten Theme.
 import '../../../aimflix/aimflix_detail_content.dart';
+import '../../../aimflix/aimflix_formate.dart'; // aimflix: Laufzeiten, Zahlen und Personendaten.
 import '../../../aimflix/aimflix_sammlung_seite.dart'; // aimflix: Eigene Vollansicht für Sammlungen.
 import '../../../aimflix/aimflix_theme.dart';
 import '../../../data/models/aggregated_item.dart';
@@ -306,7 +307,8 @@ class ItemDetailScreen extends StatefulWidget {
 
   /// Opens as Quick Look's drawer over the screen underneath, which keeps its
   /// own backdrop and theme music.
-  final bool quickLook;
+  final bool _quickLook;
+  bool get quickLook => !aimflixThemeAktiv && _quickLook; // aimflix: Auch gespeicherte Schubladen öffnen die Vollansicht.
 
   const ItemDetailScreen({
     super.key,
@@ -315,9 +317,9 @@ class ItemDetailScreen extends StatefulWidget {
     this.autoPlay = false,
     this.seerrTitle,
     this.contextSeasonId,
-    this.quickLook = false,
+    bool quickLook = false, // aimflix: Die Routenanforderung getrennt vom aktiven Theme speichern.
     this.libraryId,
-  });
+  }) : _quickLook = quickLook; // aimflix: Gilt für alle Leser einschließlich Fokus und Hintergrund.
 
   @override
   State<ItemDetailScreen> createState() => _ItemDetailScreenState();
@@ -857,6 +859,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
 
   Widget _buildBody(BuildContext context) {
     return switch (_viewModel.state) {
+      ItemDetailState.loading when aimflixThemeAktiv => // aimflix: Kein Wechsel vom Moonfin-Skelett zum eigenen Layout.
+        const Center(child: CircularProgressIndicator()),
       ItemDetailState.loading => DetailScreenSkeleton(
         style: _style,
         prefs: _prefs,
@@ -912,7 +916,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
           viewModel: _viewModel,
           initialFocusNode: _ensureInitialFocusNode(),
         ),
-      // aimflix: Der LG-Kopf ersetzt die Vollansicht, Quick Look öffnet die Schublade.
+      // aimflix: Der LG-Kopf ersetzt die Vollansicht.
       ItemDetailState.ready
           when aimflixThemeAktiv && !widget.quickLook &&
               aimflixDetailFuer(_viewModel.item?.type) =>
@@ -4729,7 +4733,7 @@ class DetailMetadataRow extends StatelessWidget {
             } else if (runtime != null) {
               final h = runtime.inHours;
               final m = runtime.inMinutes.remainder(60);
-              parts.add(_text(theme, h > 0 ? '${h}h ${m}m' : '${m}m'));
+              parts.add(_text(theme, aimflixThemeAktiv ? aimflixLaufzeit(runtime) : (h > 0 ? '${h}h ${m}m' : '${m}m'))); // aimflix: Einheitliche Laufzeit.
               final use24 = prefs.get(UserPreferences.use24HourClock);
               final endsAt = _endsAt(item, runtime, use24Hour: use24);
               if (endsAt != null) {
@@ -6751,7 +6755,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
           : progress.progress >= 0
           ? '${(progress.progress * 100).toInt()}%'
           : progress.bytesReceived > 0
-          ? '${(progress.bytesReceived / 1048576).toStringAsFixed(1)} MB'
+          ? '${aimflixThemeAktiv ? aimflixDezimal(progress.bytesReceived / 1048576, 1) : (progress.bytesReceived / 1048576).toStringAsFixed(1)} MB' // aimflix: Dezimalkomma.
           : '…';
       return _DetailActionButton(
         label: label,
@@ -9040,7 +9044,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
               .trim()
               .isNotEmpty)
         _AdvancedPlaybackOption(
-          label: 'Open in External Player',
+          label: aimflixThemeAktiv ? 'In externem Player öffnen' : 'Open in External Player', // aimflix: Deutsche Wiedergabeoption.
           icon: Icons.open_in_new,
           onTap: () {
             _play(context, item, resume: resume, openInExternalPlayer: true);
@@ -9056,7 +9060,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
           },
         ),
       _AdvancedPlaybackOption(
-        label: 'Transcode Stream: High Quality (1080p)',
+        label: aimflixThemeAktiv ? 'Stream transkodieren: Hohe Qualität (1080p)' : 'Transcode Stream: High Quality (1080p)', // aimflix: Deutsche Wiedergabeoption.
         icon: Icons.high_quality,
         onTap: () {
           _play(
@@ -9069,7 +9073,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
         },
       ),
       _AdvancedPlaybackOption(
-        label: 'Transcode Stream: Medium Quality (720p)',
+        label: aimflixThemeAktiv ? 'Stream transkodieren: Mittlere Qualität (720p)' : 'Transcode Stream: Medium Quality (720p)', // aimflix: Deutsche Wiedergabeoption.
         icon: Icons.video_settings,
         onTap: () {
           _play(
@@ -9082,7 +9086,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
         },
       ),
       _AdvancedPlaybackOption(
-        label: 'Transcode Stream: Low Quality (480p)',
+        label: aimflixThemeAktiv ? 'Stream transkodieren: Niedrige Qualität (480p)' : 'Transcode Stream: Low Quality (480p)', // aimflix: Deutsche Wiedergabeoption.
         icon: Icons.sd,
         onTap: () {
           _play(
@@ -9101,7 +9105,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
       context: context,
       useRootNavigator: false,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('Advanced Playback'),
+        title: Text(aimflixThemeAktiv ? l10n.advancedPlayback : 'Advanced Playback'), // aimflix: Lokalisierter Titel.
         // Lines the row icons up under the title.
         contentPadding: const EdgeInsets.fromLTRB(4, 12, 4, 16),
         children: options.asMap().entries.map((entry) {
@@ -11243,7 +11247,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
         final container = s['Container'] as String?;
         final subtitle = [
           if (container != null) container.toUpperCase(),
-          if (bitrate != null) '${(bitrate / 1000000).toStringAsFixed(1)} Mbps',
+          if (bitrate != null) '${aimflixThemeAktiv ? aimflixDezimal(bitrate / 1000000, 1) : (bitrate / 1000000).toStringAsFixed(1)} Mbps', // aimflix: Dezimalkomma.
         ].join(' | ');
         return TrackOption(
           label: name,
@@ -11863,7 +11867,7 @@ String? codecFromStreams(
       item.type != 'Season') {
     final double mb = sizeBytes / (1024 * 1024);
     formattedSize = mb > 999
-        ? '${(mb / 1024).toStringAsFixed(2)} GB'
+        ? '${aimflixThemeAktiv ? aimflixDezimal(mb / 1024, 2) : (mb / 1024).toStringAsFixed(2)} GB' // aimflix: Dezimalkomma.
         : '${mb.toStringAsFixed(0)} MB';
   }
 
@@ -12163,7 +12167,7 @@ class _DownloadButtonState extends State<_DownloadButton> {
               : progress.progress >= 0
               ? '${(progress.progress * 100).toInt()}%'
               : progress.bytesReceived > 0
-              ? '${(progress.bytesReceived / 1048576).toStringAsFixed(1)} MB'
+              ? '${aimflixThemeAktiv ? aimflixDezimal(progress.bytesReceived / 1048576, 1) : (progress.bytesReceived / 1048576).toStringAsFixed(1)} MB' // aimflix: Dezimalkomma.
               : '…';
           return wire(
             label: label,
@@ -15926,7 +15930,8 @@ class _EpisodeListCardState extends State<_EpisodeListCard>
     final epNum = ep.indexNumber;
     final runtime = ep.runtime;
     final runtimeText = runtime != null
-        ? (runtime.inHours > 0
+        ? (aimflixThemeAktiv ? aimflixLaufzeit(runtime) : // aimflix: Einheitliche Laufzeit.
+            runtime.inHours > 0
               ? '${runtime.inHours}h ${runtime.inMinutes.remainder(60)}m'
               : '${runtime.inMinutes}m')
         : null;
@@ -16467,7 +16472,8 @@ class DetailEpisodeCardState extends State<DetailEpisodeCard>
     final epNum = episode.indexNumber;
     final runtime = episode.runtime;
     final runtimeText = runtime != null
-        ? (runtime.inHours > 0
+        ? (aimflixThemeAktiv ? aimflixLaufzeit(runtime) : // aimflix: Einheitliche Laufzeit.
+            runtime.inHours > 0
               ? '${runtime.inHours}h ${runtime.inMinutes.remainder(60)}m'
               : '${runtime.inMinutes}m')
         : null;
@@ -16874,6 +16880,7 @@ class PersonDates extends StatelessWidget {
   }
 
   String _formatDate(DateTime date) {
+    if (aimflixThemeAktiv) return aimflixDatum(date); // aimflix: Deutsches Datumsformat.
     const months = [
       'January',
       'February',
@@ -16944,6 +16951,7 @@ class PersonDatesVertical extends StatelessWidget {
   }
 
   String _formatDate(DateTime date) {
+    if (aimflixThemeAktiv) return aimflixDatum(date); // aimflix: Deutsches Datumsformat.
     const months = [
       'January',
       'February',
@@ -18349,7 +18357,8 @@ class _TrackTileState extends State<TrackTile> with FocusStateMixin {
     final runtimeText = runtime != null
         ? (isAudio
               ? '${runtime.inMinutes}:${(runtime.inSeconds % 60).toString().padLeft(2, '0')}'
-              : (runtime.inHours > 0
+              : (aimflixThemeAktiv ? aimflixLaufzeit(runtime) : // aimflix: Einheitliche Laufzeit.
+                  runtime.inHours > 0
                     ? '${runtime.inHours}h ${runtime.inMinutes.remainder(60)}m'
                     : '${runtime.inMinutes}m'))
         : null;

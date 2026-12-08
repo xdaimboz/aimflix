@@ -1,4 +1,5 @@
 import '../../aimflix/aimflix_config.dart'; // aimflix: fester Server
+import '../../aimflix/aimflix_theme.dart'; // aimflix: einheitlicher Fokusrahmen
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -320,7 +321,7 @@ class _AccountDialogState extends State<_AccountDialog> {
 
   List<Widget> _buildActions({required bool compact}) {
     final l10n = AppLocalizations.of(context);
-    final focusColor = Theme.of(context).colorScheme.primary;
+    final focusColor = aimflixThemeAktiv ? aimflixThemeSpec.borders.focusBorder.color : Theme.of(context).colorScheme.primary; // aimflix: kein roter Fokus
     final activeIsSilo =
         GetIt.instance.isRegistered<MediaServerClient>() &&
         GetIt.instance<MediaServerClient>().serverType == ServerType.silo;
@@ -339,7 +340,7 @@ class _AccountDialogState extends State<_AccountDialog> {
       danger: danger,
       compact: compact,
       onPressed: _busy ? null : onPressed,
-      focusColor: danger ? _danger : focusColor,
+      focusColor: danger && !aimflixThemeAktiv ? _danger : focusColor, // aimflix: einheitlicher weißer Fokusrahmen
     );
 
     return [
@@ -379,7 +380,7 @@ class _AccountDialogState extends State<_AccountDialog> {
     final onSurface = AppColorScheme.onSurface;
     final active = _activeAccount;
     return Material(
-      color: const Color(0xE605070E),
+      color: aimflixThemeAktiv ? aimflixThemeSpec.colors.background.withValues(alpha: 0.92) : const Color(0xE605070E), // aimflix: Theme-Hintergrund
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(48, 28, 48, 32),
@@ -418,12 +419,14 @@ class _AccountDialogState extends State<_AccountDialog> {
                     _CircleActionButton(
                       icon: Icons.close,
                       onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                      focusColor: Theme.of(context).colorScheme.primary,
+                      focusColor: aimflixThemeAktiv ? aimflixThemeSpec.borders.focusBorder.color : Theme.of(context).colorScheme.primary, // aimflix: kein roter Fokus
                     ),
                   ],
                 ],
               ),
               Expanded(
+                child: Theme( // aimflix: weißer Fokusring statt rotem Moonfin-Fokus
+                data: aimflixThemeAktiv ? Theme.of(context).copyWith(colorScheme: Theme.of(context).colorScheme.copyWith(primary: aimflixThemeSpec.borders.focusBorder.color)) : Theme.of(context), // aimflix: weißer Fokusring
                 child: Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -439,6 +442,7 @@ class _AccountDialogState extends State<_AccountDialog> {
                     ),
                   ),
                 ),
+                ), // aimflix: Ende Theme-Weiche
               ),
               Wrap(
                 alignment: WrapAlignment.center,
@@ -480,7 +484,7 @@ class _AccountDialogState extends State<_AccountDialog> {
                 _CircleActionButton(
                   icon: Icons.close,
                   onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                  focusColor: Theme.of(context).colorScheme.primary,
+                  focusColor: aimflixThemeAktiv ? aimflixThemeSpec.borders.focusBorder.color : Theme.of(context).colorScheme.primary, // aimflix: kein roter Fokus
                 ),
               ],
             ),
@@ -869,7 +873,7 @@ class _ActionButtonState extends State<_ActionButton> {
                         ? widget.focusColor.withValues(alpha: 0.16)
                         : AppColorScheme.onSurface.withValues(alpha: 0.06))
                   : AppColorScheme.onSurface.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: aimflixThemeAktiv ? aimflixThemeSpec.borders.cardRadius : BorderRadius.circular(999), // aimflix: einheitlicher Radius
               border: Border.fromBorderSide(
                 enabled
                     ? (_focused
@@ -883,7 +887,7 @@ class _ActionButtonState extends State<_ActionButton> {
                         color: AppColorScheme.onSurface.withValues(alpha: 0.08),
                       ),
               ),
-              boxShadow: _focused
+              boxShadow: _focused && !aimflixThemeAktiv // aimflix: kein Fokus-Leuchten
                   ? [
                       BoxShadow(
                         color: widget.focusColor.withValues(alpha: 0.35),

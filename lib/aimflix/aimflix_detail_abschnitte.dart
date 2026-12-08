@@ -15,6 +15,7 @@ import '../ui/screens/detail/nouveau/people/nouveau_people_section.dart';
 import '../ui/widgets/focus/locked_focus_row.dart';
 import '../util/artwork_request_size.dart';
 import '../util/item_watch_state.dart';
+import 'aimflix_theme.dart';
 
 class AimflixDetailAbschnitte extends StatefulWidget {
   final ItemDetailViewModel viewModel;
@@ -108,7 +109,7 @@ class AimflixDetailAbschnitteState extends State<AimflixDetailAbschnitte> {
             PositionedDirectional(
               start: 0, top: 2, width: 4, height: height,
               child: DecoratedBox(decoration: BoxDecoration(
-                color: const Color(0xFFE50914),
+                color: aimflixThemeSpec.colors.accent,
                 borderRadius: BorderRadius.circular(2),
               )),
             ),
@@ -200,12 +201,12 @@ class AimflixDetailAbschnitteState extends State<AimflixDetailAbschnitte> {
             (item.type == 'Season' && _vm.episodes.isNotEmpty))
           _section(
             title: l10n.episodes,
-            // Der FocusableWrapper der Folgenkarte liest colorScheme.primary.
+            // Der Staffelselektor liest seinen Fokusrahmen aus colorScheme.primary.
             child: Theme(
               data: theme.copyWith(
                 colorScheme: theme.colorScheme.copyWith(
-                  primary: Colors.white,
-                  onPrimary: Colors.black,
+                  primary: aimflixThemeSpec.borders.focusBorder.color,
+                  onPrimary: aimflixThemeSpec.colors.onButtonFocused,
                 ),
               ),
               child: NouveauEpisodesSection(

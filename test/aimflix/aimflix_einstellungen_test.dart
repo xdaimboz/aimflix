@@ -80,10 +80,18 @@ void main() {
     final aimflix = code.substring(code.indexOf('Widget _aimflixNavigation('),
         code.indexOf('Widget build(BuildContext context)'));
     expect(aimflix, contains('UserPreferences.showSeerrButton'));
+    expect(aimflix, contains('UserPreferences.showCalendarButton'));
     for (final schalter in ['navbarPosition', 'navbarOpacity', 'showShuffleButton',
         'showGenresButton', 'showLibrariesInToolbar', 'navbarAlwaysExpanded']) {
       expect(aimflix, isNot(contains(schalter)), reason: schalter);
     }
+  });
+
+  test('Startseite und Detailseite blenden wirkungslose Moonfin-Optionen bei aimflix aus', () {
+    final start = _quelle('$panel/home_screen_category_screen.dart');
+    expect(start, contains('if (!aimflixThemeAktiv) _TvSettingsListTile( leading: const Icon(Icons.featured_play_list)'));
+    final detail = _quelle('$panel/details_screen_settings_screen.dart');
+    expect(detail, contains('if (!aimflixThemeAktiv) EnumPreferenceTile<DetailScreenStyle>('));
   });
 
   test('Live-Vorschau mit Moonfins Leiste fehlt bei aimflix', () {

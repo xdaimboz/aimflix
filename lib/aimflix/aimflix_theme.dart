@@ -52,3 +52,10 @@ const ThemeSpec aimflixThemeSpec = ThemeSpec(
 );
 
 bool get aimflixThemeAktiv => ThemeRegistry.active.id == aimflixThemeSpec.id;
+
+Color get aimflixNebenText => aimflixThemeSpec.colors.onSurface.withValues(alpha: 0.7);
+
+BoxDecoration get aimflixFokusrahmen => BoxDecoration(
+  borderRadius: aimflixThemeSpec.borders.cardRadius,
+  border: Border.fromBorderSide(aimflixThemeSpec.borders.focusBorder),
+);

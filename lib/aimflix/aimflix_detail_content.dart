@@ -9,6 +9,7 @@ import '../preference/user_preferences.dart';
 import '../ui/screens/detail/detail_buttons.dart';
 import '../ui/screens/detail/item_detail_screen.dart';
 import '../ui/widgets/focus/focusable_wrapper.dart';
+import '../ui/widgets/navigation_layout.dart';
 import '../ui/widgets/offline_aware_image.dart';
 import '../ui/widgets/seerr/seerr_image_urls.dart';
 import '../ui/widgets/top_toolbar.dart';
@@ -92,6 +93,10 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
   // erst beim Tastendruck, welche seiner geladenen Reihen Fokus annimmt.
   final _sectionEntry = FocusNode(skipTraversal: true);
   FocusNode? _lastHeaderFocus;
+  FocusNode? _vorSpur;
+  final _playFocus = FocusNode();
+
+  FocusNode get _play => widget.initialFocusNode ?? _playFocus;
 
   @override
   void dispose() {
@@ -99,6 +104,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     _subtitleFocus.dispose();
     _versionFocus.dispose();
     _sectionEntry.dispose();
+    _playFocus.dispose();
     super.dispose();
   }
 
@@ -111,9 +117,9 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     final last = _lastHeaderFocus;
     final target = last != null && last.context?.mounted == true && last.canRequestFocus
         ? last
-        : widget.initialFocusNode;
-    final targetContext = target?.context;
-    if (target == null || targetContext == null || !targetContext.mounted) {
+        : _play;
+    final targetContext = target.context;
+    if (targetContext == null || !targetContext.mounted) {
       return false;
     }
     target.requestFocus();
@@ -162,17 +168,17 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
         tag: tag,
       );
     }
-    const fallback = Center(
-      child: Icon(Icons.movie_outlined, color: Colors.white54),
+    final fallback = Center(
+      child: Icon(Icons.movie_outlined, color: aimflixNebenText),
     );
     return SizedBox(
       width: width,
       child: AspectRatio(
         aspectRatio: 2 / 3,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: aimflixThemeSpec.borders.cardRadius,
           child: ColoredBox(
-            color: const Color(0xFF252525),
+            color: aimflixThemeSpec.colors.surfaceVariant,
             child: url == null
                 ? fallback
                 : OfflineAwareImage(
@@ -196,7 +202,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
       if (rating != null && rating.isNotEmpty)
         Container(
           decoration: BoxDecoration(
-            border: Border.all(color: Colors.white60),
+            border: Border.all(color: aimflixNebenText),
             borderRadius: BorderRadius.circular(4),
           ),
           padding: EdgeInsets.symmetric(horizontal: 6 * scale),
@@ -204,7 +210,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
         ),
       if (score != null)
         Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.star, size: 16 * scale, color: Colors.yellow),
+          Icon(Icons.star, size: 16 * scale, color: aimflixThemeSpec.colors.onSurface),
           SizedBox(width: 3 * scale),
           Text(score.toStringAsFixed(1)),
         ]),
@@ -222,7 +228,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     return Padding(
       padding: EdgeInsets.only(top: 8 * scale),
       child: DefaultTextStyle.merge(
-        style: const TextStyle(color: Colors.white70),
+        style: TextStyle(color: aimflixNebenText),
         child: Wrap(
           spacing: 7 * scale,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -243,27 +249,33 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     required FocusNode? downTarget,
     required String? version,
   }) {
-    final buttons = DetailActionButtons(
-      key: _actions,
-      viewModel: widget.viewModel,
-      itemId: item.id,
-      selectedMediaSourceId: widget.selectedMediaSourceId,
-      onSelectedMediaSourceChanged: widget.onSelectedMediaSourceChanged,
-      tvPlayFocusNode: widget.initialFocusNode,
-      downTarget: downTarget ?? _sectionEntry,
-      onRequestFocus: (target) {
-        if (target != _sectionEntry) return KeyEventResult.ignored;
-        _enterSections();
-        return KeyEventResult.handled;
-      },
-      onArrowRightAtEnd: version == null ? null : _versionFocus.requestFocus,
-      autoPlay: widget.autoPlay,
-      actionsExpanded: widget.actionsExpanded,
-      onActionsExpandedChanged: widget.onActionsExpandedChanged,
-      modernStyle: true,
-      frosted: true,
-      omitTrackButtons: true,
-      overflowAsMenu: true,
+    final buttons = CustomPaint(
+      foregroundPainter: _Aktionsrahmen(_actions),
+      child: DetailActionButtons(
+        key: _actions,
+        viewModel: widget.viewModel,
+        itemId: item.id,
+        selectedMediaSourceId: widget.selectedMediaSourceId,
+        onSelectedMediaSourceChanged: widget.onSelectedMediaSourceChanged,
+        tvPlayFocusNode: _play,
+        downTarget: downTarget ?? _sectionEntry,
+        onRequestFocus: (target) {
+          if (target == _audioFocus || target == _subtitleFocus) {
+            _vorSpur = FocusManager.instance.primaryFocus;
+          }
+          if (target != _sectionEntry) return KeyEventResult.ignored;
+          _enterSections();
+          return KeyEventResult.handled;
+        },
+        onArrowRightAtEnd: version == null ? null : _versionFocus.requestFocus,
+        autoPlay: widget.autoPlay,
+        actionsExpanded: widget.actionsExpanded,
+        onActionsExpandedChanged: widget.onActionsExpandedChanged,
+        modernStyle: true,
+        frosted: true,
+        omitTrackButtons: true,
+        overflowAsMenu: true,
+      ),
     );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 16 * scale),
@@ -274,12 +286,21 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
               SizedBox(width: 8 * scale),
               FocusableWrapper(
                 focusNode: _versionFocus,
+                autoScroll: true,
                 disableScale: true,
                 enableLongPress: false,
-                focusColor: Colors.white,
+                focusColor: aimflixThemeSpec.borders.focusBorder.color,
+                borderRadius: aimflixThemeSpec.borders.cardRadius.topLeft.x,
                 onSelect: () =>
                     _actions.currentState?.openTrackPicker(DetailButton.version),
-                onNavigateDown: downTarget?.requestFocus ?? _enterSections,
+                onNavigateLeft: () {
+                  if (!_versionFocus.focusInDirection(TraversalDirection.left)) _play.requestFocus();
+                },
+                onNavigateUp: NavigationLayout.focusNavbar,
+                onNavigateDown: downTarget == null ? _enterSections : () {
+                  _vorSpur = _versionFocus;
+                  downTarget.requestFocus();
+                },
                 semanticLabel: '${AppLocalizations.of(context).version} $version',
                 child: Padding(
                   padding: EdgeInsets.all(8 * scale),
@@ -296,16 +317,17 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     required double scale,
     DetailButton? picker,
     FocusNode? focus,
+    VoidCallback? onUp,
     VoidCallback? onDown,
   }) {
     final row = Padding(
       padding: EdgeInsets.symmetric(horizontal: 6 * scale, vertical: 5 * scale),
       child: Row(children: [
-        SizedBox(
-          width: 87 * scale,
-          child: Text(label, style: const TextStyle(color: Colors.white70)),
+        Expanded(
+          child: Text(label, style: TextStyle(color: aimflixNebenText)),
         ),
-        Expanded(child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis)),
+        SizedBox(width: 8 * scale),
+        Expanded(flex: 4, child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis)),
       ]),
     );
     if (picker == null) return row;
@@ -314,10 +336,15 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
       disableScale: true,
       autoScroll: true,
       enableLongPress: false,
-      focusColor: Colors.white,
-      borderRadius: 4,
+      focusColor: aimflixThemeSpec.borders.focusBorder.color,
+      borderRadius: aimflixThemeSpec.borders.cardRadius.topLeft.x,
       onSelect: () => _actions.currentState?.openTrackPicker(picker),
       onNavigateDown: onDown,
+      onNavigateUp: onUp ?? () {
+        final ziel = _vorSpur;
+        (ziel != null && ziel.context?.mounted == true && ziel.canRequestFocus ? ziel : _play)
+            .requestFocus();
+      },
       child: row,
     );
   }
@@ -370,11 +397,14 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
       children: [
         if (item.type == 'Episode')
           Wrap(spacing: 8 * scale, children: [
-            if (seriesName != null && seriesName.isNotEmpty) Text(seriesName),
+            if (seriesName != null && seriesName.isNotEmpty)
+              Text(seriesName, maxLines: 2, overflow: TextOverflow.ellipsis),
             if (season != null && episode != null) Text('S$season:E$episode'),
           ]),
         Text(
           item.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 36 * scale,
             height: 1.1,
@@ -386,7 +416,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
           Padding(
             padding: EdgeInsets.only(top: 8 * scale),
             child: Row(children: [
-              Icon(Icons.translate, color: Colors.white70, size: 18 * scale),
+              Icon(Icons.translate, color: aimflixNebenText, size: 18 * scale),
               SizedBox(width: 8 * scale),
               Flexible(child: Text(languageName)),
             ]),
@@ -403,7 +433,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
           _trackRow(
             label: l10n.audio,
             value: audioChoice ??
-                currentAudio?['DisplayTitle']?.toString() ?? languageName,
+                (currentAudio == null ? '–' : currentAudio['DisplayTitle']?.toString() ?? languageName),
             scale: scale,
             picker: audioChoice == null ? null : DetailButton.audio,
             focus: _audioFocus,
@@ -415,6 +445,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
             scale: scale,
             picker: subtitles == null ? null : DetailButton.subtitles,
             focus: _subtitleFocus,
+            onUp: audioChoice == null ? null : _audioFocus.requestFocus,
             onDown: _enterSections,
           ),
         ],
@@ -432,7 +463,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     final item = widget.viewModel.item;
     if (!aimflixThemeAktiv || item == null) return const SizedBox.shrink();
     return ColoredBox(
-      color: const Color(0xFF141414),
+      color: aimflixThemeSpec.colors.background,
       child: LayoutBuilder(builder: (context, room) {
         final scale = (room.maxWidth / 1280).clamp(0.8, 2.0);
         final margin = 32 * scale;
@@ -443,7 +474,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(margin, 16 * scale, margin, margin),
             child: DefaultTextStyle(
-              style: TextStyle(color: Colors.white, fontSize: 15 * scale),
+              style: TextStyle(color: aimflixThemeSpec.colors.onBackground, fontSize: 15 * scale),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -472,6 +503,37 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
   }
 }
 
+// Die gemeinsame Knopfleiste verwaltet Fokus und Aktionen selbst.
+// Den Rahmen am tatsächlich fokussierten Knopf über die Leiste zeichnen.
+class _Aktionsrahmen extends CustomPainter {
+  _Aktionsrahmen(this.leiste) : super(repaint: FocusManager.instance);
+  final GlobalKey<DetailActionButtonsState> leiste;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fokus = FocusManager.instance.primaryFocus?.context;
+    if (fokus == null || !fokus.mounted ||
+        fokus.findAncestorStateOfType<DetailActionButtonsState>() != leiste.currentState) {
+      return;
+    }
+    final knopf = fokus.findRenderObject();
+    final reihe = leiste.currentContext?.findRenderObject();
+    if (knopf is! RenderBox || reihe is! RenderBox || !knopf.attached || !reihe.attached || !knopf.hasSize) return;
+    final rect = knopf.localToGlobal(Offset.zero, ancestor: reihe) & knopf.size;
+    // Frosted-Knöpfe skalieren bei Fokus (Kreis 1.12, Pille 1.06) mit vollem Endradius.
+    final faktor = (rect.width - rect.height).abs() < 1 ? 1.12 : 1.06;
+    final ziel = Rect.fromCenter(center: rect.center, width: rect.width * faktor, height: rect.height * faktor);
+    final rand = aimflixThemeSpec.borders.focusBorder;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(ziel, Radius.circular(ziel.height / 2)).deflate(rand.width / 2),
+      rand.toPaint(),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Aktionsrahmen oldDelegate) => true;
+}
+
 class _EndetUm extends StatefulWidget {
   final Duration remaining;
   final DateTime Function() now;
@@ -482,12 +544,28 @@ class _EndetUm extends StatefulWidget {
   State<_EndetUm> createState() => _EndetUmState();
 }
 
-class _EndetUmState extends State<_EndetUm> {
-  late Timer _timer;
+class _EndetUmState extends State<_EndetUm> with WidgetsBindingObserver {
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) _startTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _timer?.cancel();
+    _timer = null;
+    if (state == AppLifecycleState.resumed) {
+      _tick();
+      _startTimer();
+    }
+  }
+
+  void _startTimer() {
     final now = widget.now();
     const minute = Duration(minutes: 1);
     final elapsed = Duration(
@@ -496,18 +574,20 @@ class _EndetUmState extends State<_EndetUm> {
       microseconds: now.microsecond,
     );
     _timer = Timer(minute - elapsed, () {
+      if (!mounted) return;
       _tick();
       _timer = Timer.periodic(minute, (_) => _tick());
     });
   }
 
   void _tick() {
-    if (ModalRoute.of(context)?.isCurrent != false) setState(() {});
+    if (mounted && ModalRoute.of(context)?.isCurrent != false) setState(() {});
   }
 
   @override
   void dispose() {
-    _timer.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
     super.dispose();
   }
 

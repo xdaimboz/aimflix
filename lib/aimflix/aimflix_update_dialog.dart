@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../ui/navigation/app_router.dart' show appRouter;
 import '../ui/widgets/overlay_sheet.dart' show OverlaySheetController;
 import 'aimflix_installer.dart';
+import 'aimflix_theme.dart';
 
 class AimflixUpdateWaechter extends StatefulWidget {
   const AimflixUpdateWaechter({super.key, this.router, this.checkForUpdate});
@@ -141,7 +142,6 @@ class _UpdateDialog extends StatefulWidget {
 }
 
 class _UpdateDialogState extends State<_UpdateDialog> {
-  static const _rot = Color(0xFFE50914);
   String _text =
       'Jetzt aktualisieren? Deine Anmeldung und Einstellungen bleiben erhalten. aimflix schließt sich dabei, öffne es danach einfach wieder.';
   bool _laedt = false;
@@ -231,18 +231,18 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   ButtonStyle _stil(Color farbe) =>
       FilledButton.styleFrom(
         backgroundColor: farbe,
-        foregroundColor: Colors.white,
+        foregroundColor: aimflixThemeSpec.colors.onButtonNormal,
         overlayColor: Colors.transparent,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: aimflixThemeSpec.borders.cardRadius),
       ).copyWith(
         side: WidgetStateProperty.resolveWith(
-          (states) => BorderSide(
-            color: states.contains(WidgetState.focused)
-                ? Colors.white
-                : Colors.transparent,
-            width: 2,
-          ),
+          (states) => states.contains(WidgetState.focused)
+              ? aimflixThemeSpec.borders.focusBorder
+              : BorderSide(
+                  color: Colors.transparent,
+                  width: aimflixThemeSpec.borders.focusBorder.width,
+                ),
         ),
       );
 
@@ -272,12 +272,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
         },
         child: AlertDialog(
-          backgroundColor: const Color(0xFF141414),
+          backgroundColor: aimflixThemeSpec.colors.background,
           surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape: RoundedRectangleBorder(borderRadius: aimflixThemeSpec.borders.cardRadius),
           title: Text(
             'aimflix ${widget.info.version.replaceFirst(RegExp('^[vV]'), '')} ist da',
-            style: const TextStyle(color: Colors.white),
+            style: TextStyle(color: aimflixThemeSpec.colors.onSurface),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -285,11 +285,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             children: [
               Text(
                 _text,
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: aimflixThemeSpec.colors.onSurface),
               ),
               if (_laedt && !_wartetAufAndroid) ...[
                 const SizedBox(height: 12),
-                LinearProgressIndicator(value: _fortschritt, color: _rot),
+                LinearProgressIndicator(value: _fortschritt, color: aimflixThemeSpec.colors.accent),
               ],
             ],
           ),
@@ -297,7 +297,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             if (_laedt && !_wartetAufAndroid)
               FilledButton(
                 focusNode: _abbrechen,
-                style: _stil(const Color(0xFF303030)),
+                style: _stil(aimflixThemeSpec.colors.buttonNormal),
                 onPressed: () {
                   if (_wartetAufAndroid || _abbruchGewuenscht) return;
                   _abbruchGewuenscht = true;
@@ -309,13 +309,13 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               FilledButton(
                 autofocus: true,
                 focusNode: _jetzt,
-                style: _stil(_rot),
+                style: _stil(aimflixThemeSpec.colors.accent),
                 onPressed: _aktualisieren,
                 child: const Text('Jetzt aktualisieren'),
               ),
               FilledButton(
                 focusNode: _spaeter,
-                style: _stil(const Color(0xFF303030)),
+                style: _stil(aimflixThemeSpec.colors.buttonNormal),
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Später'),
               ),

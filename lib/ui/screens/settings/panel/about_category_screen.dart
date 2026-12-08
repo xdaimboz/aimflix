@@ -78,9 +78,11 @@ class _AboutCategoryScreen extends StatelessWidget {
               ], // aimflix: Ende der ursprünglichen Repository-Einträge.
               _TvSettingsListTile(
                 leading: const Icon(Icons.troubleshoot),
-                title: const Text('Diagnostics & Logging'),
+                title: const Text(kAimflix ? 'Diagnose & Protokolle' : 'Diagnostics & Logging'), // aimflix: Deutsche Bezeichnung.
                 subtitle: const Text(
-                  'Capture media, login and network logs and send them to the '
+                  kAimflix // aimflix: Deutsche Beschreibung.
+                      ? 'Medien-, Anmelde- und Netzwerkprotokolle erfassen und als Bericht an den Server senden'
+                      : 'Capture media, login and network logs and send them to the '
                   'server as a report',
                 ),
                 onTap: () => context.pushSettingsScreen(

@@ -3,11 +3,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart' show Mock, when, verify;
+import 'package:moonfin/aimflix/aimflix_featured.dart';
 import 'package:moonfin/aimflix/aimflix_reihen_lader.dart';
+import 'package:moonfin/aimflix/aimflix_start_kopf.dart';
 import 'package:moonfin/data/models/media_bar_state.dart';
 import 'package:moonfin/data/services/theme_music_service.dart';
 import 'package:moonfin/data/viewmodels/media_bar_view_model.dart';
@@ -25,6 +28,7 @@ import 'package:moonfin/data/repositories/mdblist_repository.dart';
 import 'package:moonfin/data/repositories/tmdb_repository.dart';
 import 'package:moonfin/data/repositories/user_views_repository.dart';
 import 'package:moonfin/data/services/background_service.dart';
+import 'package:moonfin/data/services/achievements_service.dart';
 import 'package:moonfin/data/services/media_server_client_factory.dart';
 import 'package:moonfin/data/services/plugin_sync_service.dart';
 import 'package:moonfin/l10n/app_localizations.dart';
@@ -35,7 +39,12 @@ import 'package:moonfin/ui/navigation/destinations.dart';
 import 'package:moonfin/ui/screens/browse/favorites_screen.dart';
 import 'package:moonfin/ui/screens/browse/library_browse_screen.dart';
 import 'package:moonfin/ui/screens/detail/item_detail_screen.dart';
+import 'package:moonfin/ui/screens/detail/quick_look/quick_look_detail_content.dart';
+import 'package:moonfin/ui/screens/settings/settings_side_panel.dart';
+import 'package:moonfin/l10n/app_localizations_de.dart';
 import 'package:moonfin/ui/widgets/navigation_layout.dart';
+import 'package:moonfin/ui/widgets/settings/settings_panel.dart';
+import 'package:moonfin/ui/widgets/skeleton/skeleton_detail_screen.dart';
 import 'package:moonfin/ui/widgets/sliding_pill_tabs.dart';
 import 'package:moonfin/ui/widgets/top_toolbar.dart';
 import 'package:moonfin/ui/widgets/user_avatar_image.dart';
@@ -75,11 +84,15 @@ class _Views extends ChangeNotifier implements UserViewsRepository {
 
 class _Plugins extends ChangeNotifier implements PluginSyncService {
   @override
+  bool get tmdbAvailable => false;
+  @override
+  bool get calendarRemindersAvailable => false;
+  @override
   bool seerrAvailable = true;
   @override
   bool get pluginAvailable => false;
   @override
-  bool get calendarAvailable => false;
+  bool calendarAvailable = false;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -135,7 +148,9 @@ class _Items extends Fake implements server.ItemsApi {
     if (invocation.memberName == #getItems) {
       final typen = invocation.namedArguments[#includeItemTypes] as List<String>?;
       if (invocation.namedArguments[#isFavorite] == true && antwort != null &&
-          (typen == null || typen.contains('Movie'))) return antwort!.future;
+          (typen == null || typen.contains('Movie'))) {
+        return antwort!.future;
+      }
       return Future.value(<String, dynamic>{'Items': [], 'TotalRecordCount': 0});
     }
     return super.noSuchMethod(invocation);
@@ -168,6 +183,7 @@ class _Background extends Fake implements BackgroundService {
 }
 
 class _Ratings extends Fake implements MdbListRepository {}
+class _Achievements extends Mock implements AchievementsService {}
 class _Tmdb extends Fake implements TmdbRepository {}
 class _Startseite extends Mock implements HomeViewModel {}
 class _Medienleiste extends Mock implements MediaBarViewModel {}
@@ -197,11 +213,11 @@ Future<GoRouter> _pump(
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
-    MaterialApp.router(
+    ProviderScope(child: MaterialApp.router(
       routerConfig: router,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-    ),
+    )),
   );
   if (warten) await tester.pumpAndSettle();
   return router;
@@ -211,6 +227,14 @@ BoxDecoration _pill(WidgetTester tester, Finder label) =>
     tester.widget<DecoratedBox>(
       find.ancestor(of: label, matching: find.byType(DecoratedBox)).first,
     ).decoration as BoxDecoration;
+
+Finder _schwarzerVerlauf() => find.byWidgetPredicate((w) {
+  if (w is! DecoratedBox || w.decoration is! BoxDecoration) return false;
+  final verlauf = (w.decoration as BoxDecoration).gradient;
+  return verlauf is LinearGradient && verlauf.begin == Alignment.topCenter &&
+      verlauf.end == Alignment.bottomCenter &&
+      verlauf.colors.first == const Color(0xB3000000);
+});
 
 void main() {
   late _Plugins plugins;
@@ -275,13 +299,14 @@ void main() {
     expect(verlauf, findsOneWidget);
   });
 
-  testWidgets('Leere Startseite fokussiert Erneut laden und erlaubt sofortige Versuche', (tester) async {
+  Future<(_Startseite, AimflixStartSpeicher)> startseiteEinrichten() async {
     final vm = _Startseite();
     final kopf = AimflixStartSpeicher((_) {}, () {});
     addTearDown(kopf.dispose);
     final medien = _Medienleiste();
     when(() => vm.aimflixStart).thenReturn(kopf);
     when(() => vm.isLoading).thenReturn(false);
+    when(() => vm.hasDeferredSections).thenReturn(false);
     when(() => vm.rows).thenReturn(const []);
     when(() => vm.mediaBarViewModel).thenReturn(medien);
     when(() => vm.load(preserveExisting: false)).thenAnswer((_) async {});
@@ -290,13 +315,22 @@ void main() {
     when(() => medien.state).thenReturn(const MediaBarDisabled());
     final musik = _Musik();
     when(() => musik.fadeOutAndStop()).thenAnswer((_) async {});
+    final schoner = _Bildschirmschoner();
+    final schonerSichtbar = ValueNotifier<bool>(false);
+    addTearDown(schonerSichtbar.dispose);
+    when(() => schoner.visible).thenReturn(schonerSichtbar);
     GetIt.instance
       ..registerSingleton<HomeViewModel>(vm)
       ..registerSingleton<ThemeMusicService>(musik)
       ..registerSingleton<PlaybackArbiter>(PlaybackArbiter())
-      ..registerSingleton<ScreensaverController>(_Bildschirmschoner())
+      ..registerSingleton<ScreensaverController>(schoner)
       ..registerSingleton<BackgroundService>(_Background());
     await GetIt.instance<UserPreferences>().set(UserPreferences.navbarPosition, NavbarPosition.top);
+    return (vm, kopf);
+  }
+
+  testWidgets('Leere Startseite fokussiert Erneut laden und erlaubt sofortige Versuche', (tester) async {
+    final (vm, kopf) = await startseiteEinrichten();
     final router = await _pump(tester,
       location: Destinations.home,
       activeRoute: Destinations.allFavorites,
@@ -331,6 +365,115 @@ void main() {
     verify(() => vm.load(preserveExisting: false)).called(1);
   });
 
+  testWidgets('Zurück aus Sammlung und Detail erhält den gewählten Kopffokus', (tester) async {
+    final (_, kopf) = await startseiteEinrichten();
+    kopf.banner.value = const AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'film', name: 'Film')], autoplay: false,
+    );
+    kopf.kacheln.value = [
+      for (final name in ['Disney', 'Pixar'])
+        AimflixKachel(marke: name, sammlungId: name, logoUrl: null,
+            farben: const [Colors.black, Colors.blue], weiss: true),
+    ];
+    final router = await _pump(tester, location: Destinations.home, routes: [
+      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
+      GoRoute(path: Destinations.itemDetail,
+          builder: (_, state) => Scaffold(body: Text(state.uri.path))),
+    ]);
+    Future<void> taste(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+    Future<void> oeffnenUndZurueck(String label, String id) async {
+      final knopf = Focus.of(tester.element(find.text(label)));
+      expect(knopf.hasPrimaryFocus, isTrue);
+      final kopfFokus = knopf.ancestors.firstWhere((n) => n.debugLabel == 'home_media_bar_focus');
+      await taste(LogicalKeyboardKey.select);
+      expect(find.text(Destinations.item(id)), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(knopf.hasPrimaryFocus, isTrue);
+      // Auch Moonfins anschließende Fokusanforderung an den ganzen Kopf landet hier.
+      kopfFokus.requestFocus();
+      await tester.pumpAndSettle();
+      expect(knopf.hasPrimaryFocus, isTrue);
+      // Auch nach einem Ausflug in die Leiste kehrt der Kopffokus genau hierhin zurück.
+      Focus.of(tester.element(find.text('Startseite'))).requestFocus();
+      await tester.pumpAndSettle();
+      kopfFokus.requestFocus();
+      await tester.pumpAndSettle();
+      expect(knopf.hasPrimaryFocus, isTrue);
+    }
+    await taste(LogicalKeyboardKey.arrowDown);
+    await taste(LogicalKeyboardKey.arrowRight);
+    await oeffnenUndZurueck('Pixar', 'Pixar');
+    await taste(LogicalKeyboardKey.arrowUp);
+    await taste(LogicalKeyboardKey.arrowRight);
+    await oeffnenUndZurueck('Weitere Infos', 'film');
+  });
+
+  testWidgets('Zufall wartet auf das geschlossene Panel und gibt den Fokus an Home zurück', (tester) async {
+    views.replace([]);
+    GetIt.instance.registerSingleton<server.MediaServerClient>(_Client());
+    await _pump(tester);
+    final einstellungen = find.byIcon(Icons.settings_rounded);
+    final l10n = AppLocalizations.of(tester.element(einstellungen));
+    final fokus = Focus.of(tester.element(einstellungen));
+    fokus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(SlidingPillTabs), matching: find.text(l10n.general)));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    final zufall = find.text('Zufall');
+    final tile = tester.widget<ListTile>(find.ancestor(of: zufall, matching: find.byType(ListTile)));
+    tile.focusNode!.requestFocus();
+    await tester.pump();
+    expect(tile.focusNode!.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    final dialogKnopf = find.text(l10n.randomShuffleLabel.toUpperCase());
+    expect(dialogKnopf, findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPanel, skipOffstage: false), findsNothing);
+    expect(dialogKnopf, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(dialogKnopf, findsNothing);
+    expect(fokus.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('Der schwarze Lesbarkeitsverlauf scrollt mit dem Banner aus der Leiste', (tester) async {
+    final (_, kopf) = await startseiteEinrichten();
+    kopf.banner.value = const AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'film', name: 'Film')], autoplay: false,
+    );
+    await _pump(tester, location: Destinations.home, routes: [
+      GoRoute(path: Destinations.home, builder: (_, _) => const HomeScreen()),
+    ]);
+    final verlauf = _schwarzerVerlauf();
+    final reihenVerlauf = find.byWidgetPredicate((w) {
+      if (w is! DecoratedBox || w.decoration is! BoxDecoration) return false;
+      final gradient = (w.decoration as BoxDecoration).gradient;
+      return gradient is LinearGradient && gradient.begin == Alignment.topCenter &&
+          gradient.end == Alignment.bottomCenter &&
+          gradient.colors.first == const Color(0xFF141414);
+    });
+    final leiste = find.byType(TopToolbar);
+    final oben = tester.getRect(leiste);
+    expect(verlauf, findsOneWidget);
+    expect(tester.getRect(verlauf).overlaps(oben), isTrue);
+    expect(reihenVerlauf, findsNothing);
+    final position = Scrollable.of(tester.element(find.byType(AimflixStartKopf))).position;
+    position.jumpTo(oben.height + 1);
+    await tester.pump();
+    expect(tester.getRect(leiste), oben);
+    expect(tester.getBottomLeft(verlauf).dy, lessThanOrEqualTo(oben.top));
+    expect(reihenVerlauf, findsOneWidget);
+  });
+
   testWidgets('LG-Reihenfolge von der Wortmarke bis zur Uhr', (tester) async {
     await _pump(tester);
     final points = [
@@ -359,12 +502,7 @@ void main() {
       ).first);
       if (route == Destinations.home) {
         expect(material.type, MaterialType.transparency);
-        final hintergrund = (material.child! as DecoratedBox).decoration as BoxDecoration;
-        expect(hintergrund.color, isNull);
-        final verlauf = hintergrund.gradient as LinearGradient;
-        expect(verlauf.begin, Alignment.topCenter);
-        expect(verlauf.end, Alignment.bottomCenter);
-        expect(verlauf.colors, const [Color(0xB3000000), Color(0x00000000)]);
+        expect(_schwarzerVerlauf(), findsNothing);
       } else {
         expect(material.type, MaterialType.canvas);
         expect(material.color, const Color(0xFF141414));
@@ -393,6 +531,7 @@ void main() {
       of: find.byType(TopToolbar), matching: find.byType(Material),
     ).first);
     expect(material.type, MaterialType.transparency);
+    expect(_schwarzerVerlauf(), findsOneWidget);
   });
 
   testWidgets('Anfragen braucht Seerr und die Menüfreigabe', (tester) async {
@@ -625,6 +764,59 @@ void main() {
     });
   }
 
+  testWidgets('Gespeichertes Quick Look öffnet die vollständige aimflix-Detailseite', (tester) async {
+    await GetIt.instance<UserPreferences>().set(UserPreferences.detailScreenStyle, DetailScreenStyle.quickLook);
+    final antwort = Completer<Map<String, dynamic>>();
+    GetIt.instance
+      ..registerSingleton<server.MediaServerClient>(_Client(_Items(antwort)))
+      ..registerSingleton<BackgroundService>(_Background())
+      ..registerSingleton<MdbListRepository>(_Ratings())
+      ..registerSingleton<TmdbRepository>(_Tmdb())
+      ..registerSingleton<ThemeMusicService>(_Musik());
+    final route = appRouter.configuration.routes.whereType<GoRoute>()
+        .firstWhere((r) => r.path == Destinations.itemDetail);
+    await _pump(tester, location: '/item/film', warten: false, routes: [route]);
+    await tester.pump(const Duration(milliseconds: 300));
+    final screen = tester.widget<ItemDetailScreen>(find.byType(ItemDetailScreen));
+    expect(screen.quickLook, isFalse);
+    expect(find.byType(QuickLookFrame), findsNothing);
+    expect(find.byType(DetailScreenSkeleton), findsNothing);
+    expect(find.descendant(of: find.byType(ItemDetailScreen),
+        matching: find.byType(CircularProgressIndicator)), findsOneWidget);
+    ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+    expect(const ItemDetailScreen(itemId: 'film', quickLook: true).quickLook, isTrue);
+  });
+
+  test('Nur wirksame Einstellungen erscheinen im aimflix-Suchindex', () {
+    final achievements = _Achievements();
+    when(() => achievements.socialAvailable).thenReturn(false);
+    when(() => achievements.available).thenReturn(false);
+    GetIt.instance.registerSingleton<AchievementsService>(achievements);
+    plugins.calendarAvailable = true;
+    final l10n = AppLocalizationsDe();
+    for (final aimflix in [true, false]) {
+      ThemeRegistry.setActiveById(aimflix ? 'aimflix' : ThemeRegistry.moonfinId);
+      final ids = settingsSearchIdsForTesting(l10n);
+      for (final id in [
+        'media-bar',
+        'media-bar.mediaBarMode',
+        'navigation.navbarColor',
+        'navigation.pref_navbar_position',
+        'navigation.pref_show_shuffle_button',
+        'details.pref_detail_screen_style',
+        'details.pref_show_details_backdrop',
+        'details.detailsBackgroundBlurAmount',
+        'detail-metadata',
+        'home.pref_show_home_backdrop',
+      ]) {
+        expect(ids.contains(id), !aimflix, reason: '$id (aimflix=$aimflix)');
+      }
+      expect(ids, contains('details.pref_recommendation_system_source'));
+      expect(ids, contains('navigation.pref_show_seerr_button'));
+      expect(ids, contains('navigation.pref_show_calendar_button'));
+    }
+  });
+
   testWidgets('Favoriten im Home-Stil warten beim Laden auf den ersten sichtbaren Reiter', (tester) async {
     ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
     await GetIt.instance<UserPreferences>().set(UserPreferences.favoritesViewStyle, FavoritesViewStyle.home);
@@ -674,6 +866,10 @@ void main() {
             .firstWhere((r) => r.path == path);
         await _pump(tester, location: location, routes: [route]);
         expect(find.byType(page), findsOneWidget);
+        expect(
+          find.descendant(of: find.byType(page), matching: find.byIcon(Icons.home)),
+          aimflix ? findsNothing : findsOneWidget,
+        );
         final toolbar = find.byType(TopToolbar);
         expect(toolbar, aimflix ? findsOneWidget : findsNothing);
         if (aimflix) {

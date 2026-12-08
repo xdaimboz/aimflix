@@ -1217,7 +1217,16 @@ class _ContentRowsState extends State<_ContentRows>
     if (!mounted) return;
     final isMobileUi = PlatformDetection.useMobileUi;
     final primary = FocusManager.instance.primaryFocus;
-    final onMediaBar = identical(primary, _mediaBarFocusNode);
+    // aimflix: Knöpfe und Kacheln zählen zum Kopf, auch beim Rückweg aus einer Route.
+    final imAimflixKopf = aimflixThemeAktiv && _mediaBarFocusNode.hasFocus;
+    final onMediaBar = identical(primary, _mediaBarFocusNode) || imAimflixKopf;
+    if (imAimflixKopf) {
+      if (_mediaBarFocusNode.hasPrimaryFocus) {
+        _aimflixKopfFokussieren();
+      } else {
+        _aimflixRuecksprung = primary;
+      }
+    }
     final onSidebar = _isSidebarFocus;
     final wasOnSidebar = _wasSidebarFocused;
     if (onSidebar && !wasOnSidebar) {
@@ -2560,14 +2569,13 @@ class _ContentRowsState extends State<_ContentRows>
         (mediaBarState is MediaBarReady && mediaBarState.items.isNotEmpty);
   }
 
-  // aimflix: Von einer Reihe zur vorherigen Kachel zurück, beim Start zu Abspielen
+  // aimflix: Zum letzten Knopf oder zur letzten Kachel zurück, beim Start zu Abspielen
   // oder bei fehlendem Banner zum ersten durchlaufbaren Kind (erste Kachel).
   bool _aimflixKopfFokussieren() {
     final ziele = _mediaBarFocusNode.traversalDescendants;
     final vorher = _aimflixRuecksprung;
-    _aimflixRuecksprung = null;
     FocusNode? ziel;
-    if (_initialFocusResolved && vorher != null && ziele.contains(vorher)) {
+    if (vorher != null && ziele.contains(vorher)) {
       ziel = vorher;
     } else if (ziele.contains(_aimflixAbspielenFokus)) {
       ziel = _aimflixAbspielenFokus;
@@ -5149,16 +5157,10 @@ class _ContentRowsState extends State<_ContentRows>
                                 focusNode: _mediaBarFocusNode,
                                 skipTraversal: true,
                                 canRequestFocus: banner != null || kacheln.isNotEmpty,
-                                onFocusChange: (_) {
-                                  if (_mediaBarFocusNode.hasPrimaryFocus) {
-                                    _aimflixKopfFokussieren();
-                                  }
-                                },
                                 onKeyEvent: (_, event) {
                                   if (!event.isActionable || !event.logicalKey.isDownKey) {
                                     return KeyEventResult.ignored;
                                   }
-                                  _aimflixRuecksprung = FocusManager.instance.primaryFocus;
                                   unawaited(_moveFocusFromMediaBarToRows());
                                   return KeyEventResult.handled;
                                 },

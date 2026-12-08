@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 import 'package:server_core/server_core.dart' hide ImageType;
 
+import '../../../aimflix/aimflix_formate.dart'; // aimflix: Laufzeiten und Dezimalzahlen.
+import '../../../aimflix/aimflix_theme.dart'; // aimflix: Theme-Weichen.
 import '../../../data/models/aggregated_item.dart';
 import '../../../data/repositories/mdblist_repository.dart';
 import '../../../data/services/background_service.dart';
@@ -876,10 +878,10 @@ class _FavoritesScreenState extends State<FavoritesScreen>
     if (rt != null) {
       final h = rt.inHours;
       final m = rt.inMinutes % 60;
-      parts.add(h > 0 ? '${h}h ${m}m' : '${m}m');
+      parts.add(aimflixThemeAktiv ? aimflixLaufzeit(rt) : (h > 0 ? '${h}h ${m}m' : '${m}m')); // aimflix: Einheitliche Laufzeit.
     }
     if (item.communityRating != null) {
-      parts.add('★ ${item.communityRating!.toStringAsFixed(1)}');
+      parts.add('★ ${aimflixThemeAktiv ? aimflixDezimal(item.communityRating!, 1) : item.communityRating!.toStringAsFixed(1)}'); // aimflix: Dezimalkomma.
     }
     return parts.isEmpty ? null : parts.join('  ');
   }
@@ -976,6 +978,7 @@ class _FavoritesHeader extends StatelessWidget {
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.start,
             children: [
+              if (!aimflixThemeAktiv) ...[ // aimflix: Die feste Leiste bietet bereits „Startseite“.
               FocusableToolbarButton(
                 icon: Icons.home,
                 size: 34,
@@ -984,6 +987,7 @@ class _FavoritesHeader extends StatelessWidget {
                 onTap: onHome,
               ),
               const SizedBox(width: 4),
+              ],
               FocusableToolbarButton(
                 icon: Icons.sort,
                 size: 34,
@@ -1090,7 +1094,7 @@ class _MetadataRow extends StatelessWidget {
       if (rt != null) {
         final h = rt.inHours;
         final m = rt.inMinutes % 60;
-        final timeStr = h > 0 ? '${h}h ${m}m' : '${m}m';
+        final timeStr = aimflixThemeAktiv ? aimflixLaufzeit(rt) : (h > 0 ? '${h}h ${m}m' : '${m}m'); // aimflix: Einheitliche Laufzeit.
         children.add(_infoText(timeStr));
       }
     }
@@ -1409,8 +1413,8 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
             _sectionHeader(
               AppLocalizations.of(context).favoritesSwitchViewSection,
             ),
-            _viewStyleRadioTile(vm, FavoritesViewStyle.home, 'Home View'),
-            _viewStyleRadioTile(vm, FavoritesViewStyle.library, 'Library View'),
+            _viewStyleRadioTile(vm, FavoritesViewStyle.home, aimflixThemeAktiv ? 'Startseitenansicht' : 'Home View'), // aimflix: Deutsche Bezeichnung.
+            _viewStyleRadioTile(vm, FavoritesViewStyle.library, aimflixThemeAktiv ? AppLocalizations.of(context).libraryView : 'Library View'), // aimflix: Deutsche Bezeichnung.
             Divider(color: dividerColor),
             _sectionHeader(AppLocalizations.of(context).imageType),
             for (final type in ImageType.values) _imageTypeRadioTile(vm, type),
@@ -1464,7 +1468,11 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
             _radioCircle(selected),
             const SizedBox(width: 12),
             Text(
-              type.name[0].toUpperCase() + type.name.substring(1),
+              aimflixThemeAktiv ? switch (type) { // aimflix: Lokalisierte Bildtypen.
+                ImageType.poster => AppLocalizations.of(context).posterLabel,
+                ImageType.thumb => AppLocalizations.of(context).thumbnailLabel,
+                ImageType.banner => AppLocalizations.of(context).bannerLabel,
+              } : type.name[0].toUpperCase() + type.name.substring(1),
               style: TextStyle(
                 fontSize: 15,
                 color: selected

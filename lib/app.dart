@@ -1483,6 +1483,8 @@ class _ConnectivityListenerState extends ConsumerState<_ConnectivityListener>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
+              kAimflix ? (isOnline ? 'Wieder online. Dein Wiedergabefortschritt wird synchronisiert …'
+                  : AppLocalizations.of(context).offlineBannerTitle) : // aimflix: Netzwechsel auf Deutsch.
               isOnline
                   ? 'Back online. Syncing progress...'
                   : 'You are offline.',

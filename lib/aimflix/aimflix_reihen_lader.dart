@@ -169,25 +169,23 @@ class AimflixReihenLader {
       for (final s in _konfig.sammlungen) s['name'] as String,
       for (final k in _konfig.kacheln) k['sammlung'] as String,
     };
-    final nachName = <String, AggregatedItem>{};
+    final nachId = <String, AggregatedItem>{};
     const seite = 40;
-    for (var start = 0; nachName.length < gesucht.length; start += seite) {
+    for (var start = 0; gesucht.isNotEmpty; start += seite) {
       final antwort = await api.getItems(
         recursive: true, includeItemTypes: ['BoxSet'], fields: 'ProviderIds',
         enableImageTypes: 'Logo', enableUserData: false, enableTotalRecordCount: false,
         startIndex: start, limit: seite,
       );
       for (final box in _items(antwort)) {
-        if (gesucht.contains(box.name)) nachName[box.name] = box;
+        if (gesucht.contains(box.name)) nachId[box.id] = box;
       }
       if (((antwort['Items'] as List?)?.length ?? 0) < seite) break;
     }
     var vollstaendig = true;
 
-    Future<_Eintrag?> ladeSammlung(Map<String, dynamic> sammlung) async {
-      final name = sammlung['name'] as String;
-      final box = nachName[name];
-      if (box == null) return null;
+    Future<_Eintrag?> ladeSammlung((Map<String, dynamic>, AggregatedItem) auftrag) async {
+      final (sammlung, box) = auftrag;
       try {
         final sortierung = sammlung['sort'];
         final nachJahr = sortierung == 'neu' || sortierung == 'jahr';
@@ -208,8 +206,8 @@ class AimflixReihenLader {
         );
         return (
           reihe: HomeRow(
-            id: 'aimflix-$name',
-            title: name,
+            id: 'aimflix-${box.id}',
+            title: box.name,
             items: items,
             rowType: HomeRowType.collections,
             totalCount: items.length,
@@ -221,15 +219,18 @@ class AimflixReihenLader {
         );
       } catch (_) {
         vollstaendig = false;
-        nachName.remove(name);
+        nachId.remove(box.id);
         return null;
       }
     }
 
     Future<List<_Eintrag>> ladeGefuellte(Iterable<Map<String, dynamic>> sammlungen) async {
-      final geladen = await mapBounded<Map<String, dynamic>, _Eintrag>(
-        sammlungen.toList(), 4, ladeSammlung,
-      );
+      final auftraege = [
+        for (final sammlung in sammlungen)
+          for (final box in nachId.values)
+            if (box.name == sammlung['name']) (sammlung, box),
+      ];
+      final geladen = await mapBounded(auftraege, 4, ladeSammlung);
       return geladen.whereType<_Eintrag>().where((e) => e.reihe.items.isNotEmpty).toList();
     }
 
@@ -257,8 +258,8 @@ class AimflixReihenLader {
       reihen: [for (final e in ausgewaehlt) e.reihe],
       kacheln: [
         for (final kachel in _konfig.kacheln)
-          if (nachName[kachel['sammlung']] case final box?)
-            _kachel(kachel, box),
+          for (final box in nachId.values)
+            if (box.name == kachel['sammlung']) _kachel(kachel, box),
       ],
     );
   }

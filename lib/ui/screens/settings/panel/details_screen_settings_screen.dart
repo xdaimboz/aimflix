@@ -40,6 +40,7 @@ class _DetailsScreenSettingsScreenState
               _SectionHeader(l10n.display),
               adaptiveListSection(
                 children: [
+                  if (!aimflixThemeAktiv) // aimflix: aimflix nutzt eine feste Detailansicht.
                   EnumPreferenceTile<DetailScreenStyle>(
                     key: const ValueKey('pref_detail_screen_style'),
                     autofocus: true,
@@ -67,6 +68,7 @@ class _DetailsScreenSettingsScreenState
                     },
                   ),
                   EnumPreferenceTile<PersonalRatingStyle>(
+                    autofocus: aimflixThemeAktiv, // aimflix: Erster sichtbarer Eintrag übernimmt den Startfokus.
                     preference: UserPreferences.personalRatingStyle,
                     title: l10n.personalRatingStyle,
                     icon: Icons.rate_review,
@@ -81,6 +83,7 @@ class _DetailsScreenSettingsScreenState
                       PersonalRatingStyle.numeric => l10n.personalRatingNumeric,
                     },
                   ),
+                  if (!aimflixThemeAktiv) ...[ // aimflix: Die Detailseite nutzt keinen Moonfin-Hintergrund.
                   SwitchPreferenceTile(
                     preference: UserPreferences.detailsBackdropEnabled,
                     title: l10n.detailsScreenBackdrop,
@@ -122,6 +125,7 @@ class _DetailsScreenSettingsScreenState
                       labelOf: (v) => '$v',
                       onChangeEnd: _pushPersonalizationSync,
                     ),
+                  ],
                   _TvSettingsListTile(
                     previewKey: detailButtonLayout.orderPreference.key,
                     leading: const Icon(Icons.smart_button_outlined),
@@ -156,6 +160,7 @@ class _DetailsScreenSettingsScreenState
               _SectionHeader(l10n.mediaDetailsAndSpoilers),
               adaptiveListSection(
                 children: [
+                  if (!aimflixThemeAktiv) // aimflix: Die Metadatenzeile ist im Detailkopf fest.
                   _TvSettingsListTile(
                     previewKey: detailMetadataLayout.orderPreference.key,
                     leading: const Icon(Icons.view_headline_outlined),
@@ -173,6 +178,7 @@ class _DetailsScreenSettingsScreenState
                       const _DetailSectionsScreen(),
                     ),
                   ),
+                  if (!aimflixThemeAktiv) ...[ // aimflix: Nur für Moonfins Detailstile.
                   if (prefs.get(UserPreferences.detailScreenStyle) == DetailScreenStyle.modern)
                     SwitchPreferenceTile(
                       preference: UserPreferences.detailExpandedTabs,
@@ -188,6 +194,7 @@ class _DetailsScreenSettingsScreenState
                     icon: Icons.info_outline,
                     onChanged: _pushPersonalizationSync,
                   ),
+                  ],
                   SwitchPreferenceTile(
                     preference: UserPreferences.detailTrailersExternal,
                     title: l10n.openTrailersExternally,
@@ -209,7 +216,7 @@ class _DetailsScreenSettingsScreenState
                     icon: Icons.description_outlined,
                     onChanged: _pushPersonalizationSync,
                   ),
-                  if (prefs.get(UserPreferences.detailScreenStyle) == DetailScreenStyle.classic)
+                  if (!aimflixThemeAktiv && prefs.get(UserPreferences.detailScreenStyle) == DetailScreenStyle.classic) // aimflix: Nur für Moonfins Classic-Detailseite.
                     SwitchPreferenceTile(
                       preference: UserPreferences.detailUseSeriesThumbnails,
                       title: l10n.detailUseSeriesThumbnails,
