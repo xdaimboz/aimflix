@@ -19,6 +19,19 @@ prüft dein Ergebnis und schickt dir eine Mängelliste.
 - Fehlt dir etwas (Netz, Rechte, ein Programm), umgehe es nicht: Melde es
   unter „Offen“.
 
+## Übergabe-Notiz (als Bauer)
+
+- Führe laufend `UEBERGABE.md` im Wurzelordner der Arbeitskopie und
+  aktualisiere sie nach jedem erledigten Auftragspunkt, nicht erst am Ende.
+- Inhalt: jeder Auftragspunkt mit Stand (erledigt / angefangen / offen), was
+  du gerade bearbeitest, Entscheidungen und Annahmen, Stolperfallen, welche
+  Tests noch fehlen.
+- Zweck: Bricht dein Lauf ab (z. B. Limit), übernimmt ein anderer Arbeiter
+  ohne Rückfrage. Liegt beim Start schon eine `UEBERGABE.md` da, lies sie
+  zuerst und mach dort weiter.
+- Sie ist die einzige Notiz, die du ohne Auftrag schreibst, und kommt nicht
+  ins Ergebnis.
+
 ## Abschlussmeldung
 
 Auf Deutsch, mit genau diesen Abschnitten:
