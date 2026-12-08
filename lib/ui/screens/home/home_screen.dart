@@ -786,7 +786,6 @@ class _HomeShellState extends State<_HomeShell>
                       },
                     ),
                   ),
-                  if (aimflixThemeAktiv) aimflixReihenVerlauf(_isScrolledToTopNotifier), // aimflix: Nur den Leistenstreifen übermalen.
                   if (seasonalEffect != UserPreferences.seasonalNone)
                     Positioned.fill(
                       child: ValueListenableBuilder<int>(

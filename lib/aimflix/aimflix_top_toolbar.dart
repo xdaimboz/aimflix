@@ -21,28 +21,6 @@ Widget aimflixObenAusblenden({required double bis, double weich = 48, required W
       child: child,
     );
 
-/// Startseite: Erst wenn die Reihen gescrollt sind, laufen sie unter der Leiste aus,
-/// oben bleibt das Banner hinter der Leiste ganz sichtbar.
-Widget aimflixReihenVerlauf(ValueListenable<bool> oben) => Positioned(
-  top: 0, left: 0, right: 0,
-  child: ValueListenableBuilder<bool>(
-    valueListenable: oben,
-    builder: (context, amAnfang, _) {
-      if (amAnfang) return const SizedBox.shrink();
-      final bis = TopToolbar.baseHeightFor(context) - 30;
-      final farbe = AppColorScheme.background;
-      return IgnorePointer(child: Container(
-        height: bis + 48,
-        decoration: BoxDecoration(gradient: LinearGradient(
-          begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          colors: [farbe, farbe.withValues(alpha: 0)],
-          stops: [bis / (bis + 48), 1],
-        )),
-      ));
-    },
-  ),
-);
-
 class _AimflixUeberBild extends InheritedWidget {
   const _AimflixUeberBild({required super.child});
 

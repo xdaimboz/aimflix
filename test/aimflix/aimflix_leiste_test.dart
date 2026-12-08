@@ -282,23 +282,6 @@ void main() {
     });
   }
 
-  testWidgets('Die Startseite blendet nur gescrollte Reihen unter der Leiste aus', (tester) async {
-    final oben = ValueNotifier(true);
-    addTearDown(oben.dispose);
-    await tester.pumpWidget(MaterialApp(home: Stack(children: [
-      const Text('Reihe'), aimflixReihenVerlauf(oben),
-    ])));
-    final verlauf = find.byWidgetPredicate((w) => w is DecoratedBox &&
-        w.decoration is BoxDecoration &&
-        (w.decoration as BoxDecoration).gradient is LinearGradient);
-    expect(find.byType(ShaderMask), findsNothing);
-    expect(verlauf, findsNothing);
-    oben.value = false;
-    await tester.pump();
-    expect(find.byType(ShaderMask), findsNothing);
-    expect(verlauf, findsOneWidget);
-  });
-
   Future<(_Startseite, AimflixStartSpeicher)> startseiteEinrichten() async {
     final vm = _Startseite();
     final kopf = AimflixStartSpeicher((_) {}, () {});
@@ -471,7 +454,8 @@ void main() {
     await tester.pump();
     expect(tester.getRect(leiste), oben);
     expect(tester.getBottomLeft(verlauf).dy, lessThanOrEqualTo(oben.top));
-    expect(reihenVerlauf, findsOneWidget);
+    // Die Leiste bleibt gescrollt durchsichtig, ohne grauen Streifen.
+    expect(reihenVerlauf, findsNothing);
   });
 
   testWidgets('LG-Reihenfolge von der Wortmarke bis zur Uhr', (tester) async {
