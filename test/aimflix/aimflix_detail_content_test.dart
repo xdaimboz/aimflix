@@ -586,7 +586,7 @@ void main() {
     testWidgets('Angaben und Endzeit verwenden die Restlaufzeit', (tester) async {
       await show(tester, {...film, 'OfficialRating': 'FSK-18', 'CommunityRating': 6.7});
       expect(metadata(tester), [
-        '2026', '·', '2 Std. 5 Min.', '·', 'FSK-18', '·', '6.7', '·', 'Endet um 20:57',
+        '2026', '·', '2 Std. 5 Min.', '·', 'FSK-18', '·', '6,7', '·', 'Endet um 20:57',
       ]);
       expect(find.byIcon(Icons.star), findsOneWidget);
     });

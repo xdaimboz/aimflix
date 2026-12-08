@@ -21,6 +21,7 @@ import '../util/media_source_summary.dart';
 import '../util/overview_text.dart';
 import '../util/playback_time_label.dart';
 import 'aimflix_detail_abschnitte.dart';
+import 'aimflix_formate.dart';
 import 'aimflix_theme.dart';
 
 bool aimflixDetailFuer(String? type) => const {
@@ -212,7 +213,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
         Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.star, size: 16 * scale, color: aimflixThemeSpec.colors.onSurface),
           SizedBox(width: 3 * scale),
-          Text(score.toStringAsFixed(1)),
+          Text(aimflixDezimal(score, 1)),
         ]),
     ];
     if (runtime != null && runtime > Duration.zero) {
