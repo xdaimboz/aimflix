@@ -155,8 +155,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   @override
   void initState() {
     super.initState();
-    // Auf der Startseite holt Moonfins Fokusverwaltung den Fokus nach dem
-    // Öffnen zurück ins Banner; deshalb nach dem Aufbau und kurz danach erneut.
+    // Die Startseite holt den Fokus auch nach dem Öffnen noch ins Banner oder
+    // in eine Reihe (spät geladene Inhalte); solange der Dialog oben liegt,
+    // holt er ihn sofort zurück.
+    FocusManager.instance.addListener(_halten);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _fokussieren();
@@ -167,18 +169,32 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         }));
       }
     });
-    _fokusTimer = Timer(const Duration(milliseconds: 400), _fokussieren);
   }
-
-  Timer? _fokusTimer;
 
   void _fokussieren() {
     if (mounted && !_laedt && !_jetzt.hasFocus && !_spaeter.hasFocus) _jetzt.requestFocus();
   }
 
+  void _halten() {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    final fokus = FocusManager.instance.primaryFocus;
+    if (route == null || !route.isCurrent || fokus == null) return;
+    final scope = FocusScope.of(context);
+    if (fokus == scope || fokus.ancestors.contains(scope)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_abbrechen.context != null) {
+        _abbrechen.requestFocus();
+      } else {
+        _fokussieren();
+      }
+    });
+  }
+
   @override
   void dispose() {
-    _fokusTimer?.cancel();
+    FocusManager.instance.removeListener(_halten);
     _jetzt.dispose();
     _spaeter.dispose();
     _abbrechen.dispose();

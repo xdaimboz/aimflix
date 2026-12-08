@@ -207,6 +207,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
   }
 
+  testWidgets('Spät fokussierte Startseite nimmt dem offenen Dialog den Fokus nicht', (tester) async {
+    final dahinter = FocusNode();
+    addTearDown(dahinter.dispose);
+    await tester.pumpWidget(MaterialApp(home: Builder(
+      builder: (context) => Column(children: [
+        Focus(focusNode: dahinter, child: const SizedBox(width: 10, height: 10)),
+        TextButton(
+          onPressed: () => zeigeAimflixUpdateDialog(context, _info, installer: _Installer()),
+          child: const Text('Öffnen'),
+        ),
+      ]),
+    )));
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    // Reihen oder Banner der Startseite kommen erst nach dem Dialog an.
+    dahinter.requestFocus();
+    await tester.pump();
+    await tester.pump();
+    expect(dahinter.hasFocus, isFalse);
+    expect(Focus.of(tester.element(find.text('Jetzt aktualisieren'))).hasFocus, isTrue);
+  });
+
   testWidgets('Später behält den Fokus nach der Öffnungsverzögerung', (tester) async {
     await dialogOeffnen(tester, _Installer());
     final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
