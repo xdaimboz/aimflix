@@ -85,6 +85,11 @@ class HomeViewModel extends ChangeNotifier {
         ? _rows
         : _rows.where((row) => !_isEmptySectionPlaceholder(row)).toList();
     final party = _watchPartyRow;
+    // aimflix: Eigene verfügbare Anfragen stehen unmittelbar hinter einer Watch Party.
+    final neu = aimflixThemeAktiv ? aimflixStart.neuFuerDich : null;
+    if (neu != null) {
+      return [?party, neu, ...base, ..._aimflixRows];
+    }
     // aimflix: Sammlungen folgen den sichtbaren Home-Reihen, auch bei einer Watch-Party.
     if (_aimflixRows.isNotEmpty && aimflixThemeAktiv) {
       return [?party, ...base, ..._aimflixRows];

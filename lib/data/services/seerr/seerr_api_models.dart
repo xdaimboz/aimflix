@@ -96,6 +96,8 @@ class SeerrSeasonRequest {
 @JsonSerializable()
 class SeerrMedia {
   final int id;
+  final String? jellyfinMediaId; // aimflix: Jellyfin-Titel einer verfügbaren Anfrage.
+  final String? jellyfinMediaId4k; // aimflix: Jellyfin-Titel der 4K-Fassung.
   final String? mediaType;
   final int? tmdbId;
   final int? tvdbId;
@@ -129,6 +131,8 @@ class SeerrMedia {
 
   const SeerrMedia({
     required this.id,
+    this.jellyfinMediaId, // aimflix: optionale Jellyfin-Id.
+    this.jellyfinMediaId4k, // aimflix: optionale 4K-Id.
     this.mediaType,
     this.tmdbId,
     this.tvdbId,

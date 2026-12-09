@@ -334,6 +334,42 @@ void main() {
     expect(_fokussiert(tester, find.text('Disney')), isTrue);
   });
 
+  final fuellung = find.byKey(const Key('aimflix-banner-fuellung'));
+  double fortschritt(WidgetTester tester) =>
+      tester.widget<FractionallySizedBox>(fuellung).widthFactor!;
+
+  testWidgets('aktiver Punkt ist eine Pille, die sich im Takt füllt', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _zeigen(tester, banner: const AimflixBanner(
+      titel: _titel, autoplay: true, intervall: Duration(seconds: 8),
+    ));
+    for (var i = 1; i <= 3; i++) {
+      final punkt = find.byWidgetPredicate((w) =>
+          w is Semantics && w.properties.label == 'Titel $i von 3');
+      final flaeche = find.descendant(of: punkt, matching: find.byType(DecoratedBox)).first;
+      expect(tester.getSize(flaeche), Size(i == 1 ? 28 : 10, 10));
+    }
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    expect(fortschritt(tester), closeTo(.5, .05));
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.pump();
+    expect(_punktAktiv(tester, 2), isTrue);
+    expect(fortschritt(tester), closeTo(0, .05));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Pille steht still, wenn autoplay aus ist', (tester) async {
+    await _zeigen(tester);
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(seconds: 4));
+    expect(fortschritt(tester), 0);
+  });
+
   testWidgets('Autoplay pausiert im Banner und beginnt nach Fokusverlust neu', (tester) async {
     const intervall = Duration(seconds: 2);
     await _zeigen(tester, banner: const AimflixBanner(
@@ -362,7 +398,9 @@ void main() {
     await tester.pump(intervall * 2);
     expect(find.text('Erster Film', skipOffstage: false), findsOneWidget);
     router.pop();
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
     await tester.pump(intervall);
     expect(find.text('Zweiter Film'), findsOneWidget);
 

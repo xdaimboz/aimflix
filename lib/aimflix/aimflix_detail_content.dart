@@ -1,8 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
+import 'package:server_core/server_core.dart' show MediaServerClient, UserItemData;
 
+import '../auth/repositories/user_repository.dart';
 import '../data/models/aggregated_item.dart';
+import '../data/services/media_server_client_factory.dart';
 import '../data/viewmodels/item_detail_view_model.dart';
 import '../l10n/app_localizations.dart';
 import '../preference/user_preferences.dart';
@@ -20,6 +24,7 @@ import '../util/language_matching.dart';
 import '../util/media_source_summary.dart';
 import '../util/overview_text.dart';
 import '../util/playback_time_label.dart';
+import 'aimflix_abschied.dart';
 import 'aimflix_detail_abschnitte.dart';
 import 'aimflix_formate.dart';
 import 'aimflix_theme.dart';
@@ -66,6 +71,7 @@ class AimflixDetailContent extends StatefulWidget {
   final bool actionsExpanded;
   final ValueChanged<bool> onActionsExpandedChanged;
   final DateTime Function() now;
+  final Future<Map<String, String>> Function(MediaServerClient) abschiedLaden;
 
   const AimflixDetailContent({
     super.key,
@@ -78,6 +84,7 @@ class AimflixDetailContent extends StatefulWidget {
     required this.actionsExpanded,
     required this.onActionsExpandedChanged,
     this.now = DateTime.now,
+    this.abschiedLaden = aimflixAbschiedLaden,
   });
 
   @override
@@ -96,6 +103,8 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
   FocusNode? _lastHeaderFocus;
   FocusNode? _vorSpur;
   final _playFocus = FocusNode();
+  (String, String?)? _abschiedSitzung;
+  Future<Map<String, String>>? _abschiedListe;
 
   FocusNode get _play => widget.initialFocusNode ?? _playFocus;
 
@@ -241,6 +250,55 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _abschied(AggregatedItem item, double scale) {
+    if (!GetIt.I.isRegistered<MediaServerClient>()) return const SizedBox.shrink();
+    final client = GetIt.I.isRegistered<MediaServerClientFactory>()
+        ? GetIt.I<MediaServerClientFactory>().clientForServerOrActive(item.serverId)
+        : GetIt.I<MediaServerClient>();
+    final sitzung = (client.baseUrl, client.userId);
+    if (_abschiedSitzung != sitzung) {
+      _abschiedSitzung = sitzung;
+      _abschiedListe = Future.sync(() => widget.abschiedLaden(client));
+    }
+    return FutureBuilder<Map<String, String>>(
+      key: ValueKey(sitzung),
+      future: _abschiedListe,
+      builder: (_, snapshot) {
+        String normal(String id) => id.replaceAll('-', '').toLowerCase();
+        final id = normal(item.id);
+        final tag = snapshot.data?.entries.where((e) => normal(e.key) == id).firstOrNull?.value;
+        if (tag == null) return const SizedBox.shrink();
+        final daten = item.rawData['UserData'];
+        UserItemData? eigene;
+        if (daten is Map<String, dynamic>) {
+          try {
+            eigene = UserItemData.fromJson(daten);
+          } on TypeError {
+            // Bei unlesbaren Wiedergabedaten gilt der Tag aus der Serverliste.
+          }
+        }
+        final h = aimflixAbschiedHinweis(loeschtag: tag, jetzt: widget.now(),
+          eigene: eigene,
+          nutzername: GetIt.I.isRegistered<UserRepository>()
+              ? GetIt.I<UserRepository>().currentUser?.name ?? '' : '',
+        );
+        if (h == null) return const SizedBox.shrink();
+        return Padding(
+          padding: EdgeInsets.only(top: 6 * scale),
+          child: Container(
+            padding: h.dringend ? EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 3 * scale) : null,
+            decoration: h.dringend ? BoxDecoration(
+              color: const Color(0xFFE50914), borderRadius: BorderRadius.circular(100),
+            ) : null,
+            child: Text(h.text, style: TextStyle(
+              fontSize: 14 * scale, color: h.dringend ? Colors.white : aimflixNebenText,
+            )),
+          ),
+        );
+      },
     );
   }
 
@@ -413,6 +471,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
           ),
         ),
         _metadata(item, isSingleVideo ? runtime : null, scale),
+        if (aimflixThemeAktiv && item.type == 'Movie') _abschied(item, scale),
         if (currentAudio != null)
           Padding(
             padding: EdgeInsets.only(top: 8 * scale),

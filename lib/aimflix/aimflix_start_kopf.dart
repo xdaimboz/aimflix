@@ -49,7 +49,9 @@ class AimflixStartKopf extends StatefulWidget {
   State<AimflixStartKopf> createState() => _AimflixStartKopfState();
 }
 
-class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBindingObserver {
+class _AimflixStartKopfState extends State<AimflixStartKopf>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final AnimationController _fortschritt;
   final _knoepfe = [for (final a in _Aktion.values) FocusNode(debugLabel: a.name)];
   final _kachelFokus = <FocusNode>[];
   final _markierungen = <(String, _Aktion), bool>{};
@@ -71,6 +73,7 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
   @override
   void initState() {
     super.initState();
+    _fortschritt = AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve);
     _kachelnAnpassen();
     WidgetsBinding.instance.addObserver(this);
     widget.oben?.addListener(_sichtbarkeitPruefen);
@@ -138,6 +141,7 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
 
   void _timerStellen() {
     _timer?.cancel();
+    _fortschritt.reset();
     if (_manuellesZiel != null) return;
     _wechselStand++;
     final banner = widget.banner;
@@ -145,12 +149,15 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
         !banner.autoplay || _bannerFokussiert || _titel.length < 2) {
       return;
     }
+    _fortschritt.duration = banner.intervall;
+    _fortschritt.forward();
     _timer = Timer(banner.intervall, () => _wechsel(1, automatisch: true));
   }
 
   Future<void> _wechsel(int schritt, {bool automatisch = false}) async {
     if (!aimflixThemeAktiv || _titel.length < 2) return;
     _timer?.cancel();
+    _fortschritt.stop();
     final stand = ++_wechselStand;
     final ziel = ((_manuellesZiel ?? _aktuell) + schritt) % _titel.length;
     if (!automatisch) _manuellesZiel = ziel;
@@ -258,6 +265,7 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
     _router?.routerDelegate.removeListener(_sichtbarkeitPruefen);
     PlayerRouteObserver.instance.isPlayerActive.removeListener(_sichtbarkeitPruefen);
     _timer?.cancel();
+    _fortschritt.dispose();
     for (final node in [..._knoepfe, ..._kachelFokus]) {
       node.dispose();
     }
@@ -532,9 +540,19 @@ class _AimflixStartKopfState extends State<AimflixStartKopf> with WidgetsBinding
           Semantics(
             label: 'Titel ${i + 1} von ${_titel.length}', selected: i == _aktuell,
             child: Container(
-              width: 10 * s, height: 10 * s, margin: EdgeInsets.all(5 * s),
-              decoration: BoxDecoration(shape: BoxShape.circle,
-                  color: i == _aktuell ? Colors.white : Colors.white38),
+              width: (i == _aktuell ? 28 : 10) * s, height: 10 * s, margin: EdgeInsets.all(5 * s),
+              decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(5 * s)),
+              clipBehavior: Clip.antiAlias,
+              child: i != _aktuell ? null : AnimatedBuilder(
+                animation: _fortschritt,
+                child: const ColoredBox(color: Colors.white),
+                builder: (_, child) => FractionallySizedBox(
+                  key: const Key('aimflix-banner-fuellung'),
+                  alignment: Alignment.centerLeft,
+                  widthFactor: _fortschritt.value,
+                  child: child,
+                ),
+              ),
             ),
           ),
       ])),

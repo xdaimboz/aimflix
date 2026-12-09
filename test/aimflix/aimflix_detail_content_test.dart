@@ -131,6 +131,7 @@ void main() {
       when(() => client.userLibraryApi).thenReturn(library);
       when(() => client.imageApi).thenReturn(_Images());
       when(() => client.baseUrl).thenReturn('http://test-server');
+      when(() => client.userId).thenReturn('elias');
       when(() => client.serverType).thenReturn(ServerType.jellyfin);
       GetIt.instance
         ..registerSingleton<UserPreferences>(prefs)
@@ -156,6 +157,7 @@ void main() {
       Map<String, dynamic> fields, {
       String? selectedSource,
       DateTime Function()? now,
+      Future<Map<String, String>> Function(MediaServerClient)? abschiedLaden,
     }) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1280, 720);
@@ -198,6 +200,7 @@ void main() {
                 actionsExpanded: false,
                 onActionsExpandedChanged: (_) {},
                 now: now ?? (() => DateTime(2026, 11, 29, 19, 12)),
+                abschiedLaden: abschiedLaden ?? ((_) async => const <String, String>{}),
               ),
             ),
           ),
@@ -582,6 +585,35 @@ void main() {
       expect(vm.similar.single.id, 'film2');
       expect(find.byType(NouveauDiscoverySection), findsNothing);
     });
+
+    testWidgets('Film mit Abschied-Eintrag zeigt den Hinweis unter den Angaben', (tester) async {
+      final liste = Completer<Map<String, String>>();
+      await show(tester, film, abschiedLaden: (_) => liste.future);
+      expect(find.text('Der Aufbruch'), findsOneWidget);
+      expect(find.textContaining('Verlässt aimflix'), findsNothing);
+      liste.complete({'FI-LM': '2026-12-28'});
+      await tester.pump();
+      await tester.pump();
+      final hinweis = find.text('Verlässt aimflix am 28.12.');
+      expect(tester.getTopLeft(hinweis).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(find.text('2026')).dy));
+    });
+
+    for (final typ in ['Movie', 'Series']) {
+      testWidgets('ohne Eintrag und bei Serien kein Hinweis ($typ)', (tester) async {
+        var abrufe = 0;
+        if (typ == 'Series') {
+          when(() => items.getEpisodes('film', fields: any(named: 'fields')))
+              .thenAnswer((_) async => {'Items': []});
+        }
+        await show(tester, {'Type': typ}, abschiedLaden: (_) async {
+          abrufe++;
+          return {if (typ == 'Series') 'film': '2026-12-28'};
+        });
+        expect(find.textContaining('Verlässt aimflix'), findsNothing);
+        expect(abrufe, typ == 'Movie' ? 1 : 0);
+      });
+    }
 
     testWidgets('Angaben und Endzeit verwenden die Restlaufzeit', (tester) async {
       await show(tester, {...film, 'OfficialRating': 'FSK-18', 'CommunityRating': 6.7});

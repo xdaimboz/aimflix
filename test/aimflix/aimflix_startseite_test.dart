@@ -82,6 +82,33 @@ void main() {
     expect(vm.rows, [party, basis]);
   });
 
+  for (final mitTiteln in [true, false]) {
+    test(mitTiteln ? 'Neu für dich steht als erste Reihe vor Moonfins Reihen' : 'ohne Titel keine Reihe', () async {
+      ThemeRegistry.registerStoreTheme(aimflixThemeSpec);
+      ThemeRegistry.setActiveById('aimflix');
+      addTearDown(() {
+        ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+        ThemeRegistry.removeStoreTheme('aimflix');
+      });
+      final vm = HomeViewModel(dataSource: _Quelle(), prefs: _Prefs(), client: _Client(),
+        mediaBarViewModel: _MediaBar(), multiServerRepo: _Server());
+      addTearDown(vm.dispose);
+      const basis = HomeRow(id: 'resume', title: 'Fortsetzen', rowType: HomeRowType.resume);
+      const party = HomeRow(id: 'party', title: 'Party', rowType: HomeRowType.watchParties);
+      vm.setRowsForTesting([basis]);
+      vm.aimflixStart.wechsleSitzung('server|user');
+      await vm.aimflixStart.laden(ladeBanner: () async => null, ladeReihen: () async => null,
+        nochAktuell: () => true, ladeNeuFuerDich: () async => [
+          if (mitTiteln) const AggregatedItem(id: 'film', serverId: 's', rawData: {}),
+        ]);
+      expect(vm.rows.map((r) => r.title), [if (mitTiteln) 'Neu für dich', 'Fortsetzen']);
+      vm.setWatchPartyRow(party);
+      expect(vm.rows.map((r) => r.title), ['Party', if (mitTiteln) 'Neu für dich', 'Fortsetzen']);
+      ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+      expect(vm.rows, [party, basis]);
+    });
+  }
+
   group('Laden der Startseite', () {
     const banner = AimflixBanner(
       titel: [AimflixBannerTitel(id: 'film', name: 'Film')], autoplay: false,

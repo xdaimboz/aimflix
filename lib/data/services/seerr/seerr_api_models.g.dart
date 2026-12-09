@@ -65,6 +65,8 @@ Map<String, dynamic> _$SeerrSeasonRequestToJson(SeerrSeasonRequest instance) =>
 
 SeerrMedia _$SeerrMediaFromJson(Map<String, dynamic> json) => SeerrMedia(
   id: (json['id'] as num).toInt(),
+  jellyfinMediaId: json['jellyfinMediaId'] as String?, // aimflix: SeerrMedia
+  jellyfinMediaId4k: json['jellyfinMediaId4k'] as String?, // aimflix: SeerrMedia
   mediaType: json['mediaType'] as String?,
   tmdbId: (json['tmdbId'] as num?)?.toInt(),
   tvdbId: (json['tvdbId'] as num?)?.toInt(),
@@ -109,6 +111,8 @@ SeerrMedia _$SeerrMediaFromJson(Map<String, dynamic> json) => SeerrMedia(
 Map<String, dynamic> _$SeerrMediaToJson(SeerrMedia instance) =>
     <String, dynamic>{
       'id': instance.id,
+      'jellyfinMediaId': instance.jellyfinMediaId, // aimflix: SeerrMedia
+      'jellyfinMediaId4k': instance.jellyfinMediaId4k, // aimflix: SeerrMedia
       'mediaType': instance.mediaType,
       'tmdbId': instance.tmdbId,
       'tvdbId': instance.tvdbId,

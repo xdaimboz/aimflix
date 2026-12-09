@@ -4,19 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/services/app_update_service.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/navigation/app_router.dart' show appRouter;
 import '../ui/widgets/overlay_sheet.dart' show OverlaySheetController;
 import 'aimflix_installer.dart';
+import 'aimflix_neu.dart';
 import 'aimflix_theme.dart';
 
 class AimflixUpdateWaechter extends StatefulWidget {
-  const AimflixUpdateWaechter({super.key, this.router, this.checkForUpdate});
+  const AimflixUpdateWaechter({super.key, this.router, this.checkForUpdate, this.ladeNeu = aimflixNeuLaden});
 
   final GoRouter? router;
   final Future<DesktopUpdateInfo?> Function()? checkForUpdate;
+  final Future<Map<String, List<String>>> Function() ladeNeu;
 
   @override
   State<AimflixUpdateWaechter> createState() => _WaechterState();
@@ -24,7 +28,7 @@ class AimflixUpdateWaechter extends StatefulWidget {
 
 class _WaechterState extends State<AimflixUpdateWaechter> {
   late final _router = widget.router ?? appRouter;
-  DesktopUpdateInfo? _angebot;
+  Future<void> Function(BuildContext)? _anzeigen;
   Route<dynamic>? _verdecktDurch;
   bool _beobachtet = false;
 
@@ -43,7 +47,18 @@ class _WaechterState extends State<AimflixUpdateWaechter> {
       final pruefen =
           widget.checkForUpdate ??
           GetIt.instance<AppUpdateService>().checkForUpdateIfDue;
-      _angebot = await pruefen();
+      final angebot = await pruefen();
+      if (!mounted) return;
+      if (angebot != null) {
+        _anzeigen = (context) => zeigeAimflixUpdateDialog(context, angebot);
+      } else if (aimflixThemeAktiv) {
+        final info = await PackageInfo.fromPlatform();
+        final prefs = await SharedPreferences.getInstance();
+        final punkte = await aimflixNeuFaellig(prefs: prefs, info: info, neu: await widget.ladeNeu());
+        if (punkte != null) {
+          _anzeigen = (context) => zeigeAimflixNeuDialog(context, prefs, info.version, punkte);
+        }
+      }
     } catch (_) {
       // Ein Fehler bei der automatischen Prüfung darf den Start nicht unterbrechen.
       return;
@@ -52,14 +67,14 @@ class _WaechterState extends State<AimflixUpdateWaechter> {
   }
 
   void _nachFramePruefen() {
-    if (_angebot == null) return;
+    if (_anzeigen == null) return;
     void pruefen(Duration _) {
       if (!mounted) return;
-      final angebot = _angebot;
+      final anzeigen = _anzeigen;
       final delegate = _router.routerDelegate;
       final matches = delegate.currentConfiguration;
       final nav = delegate.navigatorKey.currentState;
-      if (angebot == null ||
+      if (anzeigen == null ||
           nav == null ||
           matches.isEmpty ||
           matches.last.matchedLocation != '/home') {
@@ -89,8 +104,8 @@ class _WaechterState extends State<AimflixUpdateWaechter> {
         }
         return;
       }
-      _angebot = null;
-      unawaited(zeigeAimflixUpdateDialog(nav.context, angebot));
+      _anzeigen = null;
+      unawaited(anzeigen(nav.context));
     }
     WidgetsBinding.instance.addPostFrameCallback(pruefen);
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -131,6 +146,97 @@ Future<void> zeigeAimflixUpdateDialog(
   final dialog = _UpdateDialog(info: info, installer: installer ?? AimflixInstaller());
   return showDialog<void>(context: context, barrierDismissible: false, builder: (_) => dialog);
 }
+
+Future<void> zeigeAimflixNeuDialog(
+  BuildContext context, SharedPreferences prefs, String version, List<String> punkte,
+) async {
+  if (!aimflixThemeAktiv) return;
+  await showDialog<void>(
+    context: context, barrierDismissible: false,
+    builder: (_) => _NeuDialog(version: version, punkte: punkte),
+  );
+  try {
+    await aimflixNeuGesehen(prefs, version);
+  } catch (_) {
+    // Falls der Merker nicht gespeichert werden kann, bleibt der Hinweis fällig.
+  }
+}
+
+class _NeuDialog extends StatefulWidget {
+  const _NeuDialog({required this.version, required this.punkte});
+  final String version;
+  final List<String> punkte;
+
+  @override
+  State<_NeuDialog> createState() => _NeuDialogState();
+}
+
+class _NeuDialogState extends State<_NeuDialog> {
+  final _los = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_halten);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _halten());
+  }
+
+  void _halten() {
+    if (!mounted || _los.hasFocus || ModalRoute.isCurrentOf(context) != true) return;
+    _los.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_halten);
+    _los.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Shortcuts(
+    shortcuts: const {SingleActivator(LogicalKeyboardKey.select): ActivateIntent()},
+    child: AlertDialog(
+      backgroundColor: aimflixThemeSpec.colors.background,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: aimflixThemeSpec.borders.cardRadius),
+      title: Text('Neu in aimflix ${widget.version.replaceFirst(RegExp(r'\.0$'), '')}',
+        style: TextStyle(color: aimflixThemeSpec.colors.onSurface)),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final punkt in widget.punkte)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text('•  $punkt', style: TextStyle(color: aimflixNebenText))),
+        ],
+      ),
+      actions: [
+        FilledButton(autofocus: true, focusNode: _los,
+          style: _stil(aimflixThemeSpec.colors.accent),
+          onPressed: () => Navigator.pop(context), child: const Text("Los geht's")),
+      ],
+    ),
+  );
+}
+
+ButtonStyle _stil(Color farbe) =>
+    FilledButton.styleFrom(
+      backgroundColor: farbe,
+      foregroundColor: aimflixThemeSpec.colors.onButtonNormal,
+      overlayColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: aimflixThemeSpec.borders.cardRadius),
+    ).copyWith(
+      side: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.focused)
+            ? aimflixThemeSpec.borders.focusBorder
+            : BorderSide(
+                color: Colors.transparent,
+                width: aimflixThemeSpec.borders.focusBorder.width,
+              ),
+      ),
+    );
 
 class _UpdateDialog extends StatefulWidget {
   const _UpdateDialog({required this.info, required this.installer});
@@ -243,24 +349,6 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       if (mounted && !_laedt) _jetzt.requestFocus();
     });
   }
-
-  ButtonStyle _stil(Color farbe) =>
-      FilledButton.styleFrom(
-        backgroundColor: farbe,
-        foregroundColor: aimflixThemeSpec.colors.onButtonNormal,
-        overlayColor: Colors.transparent,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: aimflixThemeSpec.borders.cardRadius),
-      ).copyWith(
-        side: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.focused)
-              ? aimflixThemeSpec.borders.focusBorder
-              : BorderSide(
-                  color: Colors.transparent,
-                  width: aimflixThemeSpec.borders.focusBorder.width,
-                ),
-        ),
-      );
 
   // Am TV fängt Moonfins Fokusverwaltung Links/Rechts ab; im Dialog deshalb ausdrücklich.
   KeyEventResult _pfeil(FocusNode _, KeyEvent event) {

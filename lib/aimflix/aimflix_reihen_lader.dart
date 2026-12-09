@@ -1,15 +1,20 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, VoidCallback;
+import 'package:get_it/get_it.dart';
 import 'package:server_core/server_core.dart';
 
 import '../data/models/aggregated_item.dart';
 import '../data/models/home_row.dart';
+import '../data/repositories/seerr_repository.dart';
+import '../data/services/media_server_client_factory.dart';
 import '../data/services/user_data_sync.dart';
 import '../data/utils/blocked_ratings.dart';
 import '../data/utils/bounded_concurrency.dart';
 import 'aimflix_featured.dart';
+import 'aimflix_neu_fuer_dich.dart';
 import 'aimflix_reihen.dart';
 
 class AimflixKachel {
@@ -51,6 +56,8 @@ class AimflixStartSpeicher {
   int _generation = 0;
   DateTime? _letzterErfolg;
   List<HomeRow> _reihen = const [];
+  List<AggregatedItem> _anfragen = const [];
+  HomeRow? neuFuerDich;
   bool _laedt = false;
   bool get laedt => _laedt;
   String? get sitzung => _sitzung;
@@ -73,6 +80,8 @@ class AimflixStartSpeicher {
   }
 
   void _nutzerdatenAbgleichen() {
+    final anfragen = userDataSync.applyAll(_anfragen);
+    if (!identical(anfragen, _anfragen)) _setAnfragen(anfragen);
     final neu = _mitNutzerdaten(_reihen);
     if (identical(neu, _reihen)) return;
     _reihen = neu;
@@ -85,6 +94,8 @@ class AimflixStartSpeicher {
     _generation++;
     _letzterErfolg = null;
     _reihen = const [];
+    _anfragen = const [];
+    neuFuerDich = null;
     _laedt = false;
     banner.value = null;
     kacheln.value = const [];
@@ -92,10 +103,29 @@ class AimflixStartSpeicher {
     _ladestandGeaendert();
   }
 
+  void _setAnfragen(List<AggregatedItem> items) {
+    _anfragen = items;
+    final neu = aimflixNeuFuerDichReihe(items);
+    if (neu == null && neuFuerDich == null) return;
+    neuFuerDich = neu;
+    _ladestandGeaendert();
+  }
+
+  Future<void> _anfragenLaden(bool Function() aktuell,
+      Future<List<AggregatedItem>> Function()? ladeNeuFuerDich) async {
+    try {
+      final items = await (ladeNeuFuerDich?.call() ?? AimflixReihenLader._anfragenLaden(aktuell));
+      if (aktuell()) _setAnfragen(userDataSync.applyAll(items));
+    } catch (_) {
+      if (aktuell()) _setAnfragen(const []);
+    }
+  }
+
   Future<void> laden({
     bool erzwingen = false,
     required Future<AimflixBanner?> Function() ladeBanner,
     required Future<AimflixStartDaten?> Function() ladeReihen,
+    Future<List<AggregatedItem>> Function()? ladeNeuFuerDich,
     required bool Function() nochAktuell,
   }) async {
     final erfolg = _letzterErfolg;
@@ -106,6 +136,7 @@ class AimflixStartSpeicher {
     _letzterErfolg = null;
     _laedt = true;
     _ladestandGeaendert();
+    unawaited(_anfragenLaden(aktuell, ladeNeuFuerDich));
     try {
       final geladen = await Future.wait<bool>([
         ladeBanner().then((neu) {
@@ -150,14 +181,31 @@ class AimflixReihenLader {
 
   const AimflixReihenLader(this._client, this._serverId, this._konfig);
 
-  List<AggregatedItem> _items(Map<String, dynamic> antwort) {
+  static Future<List<AggregatedItem>> _anfragenLaden(bool Function() aktuell) async {
+    final di = GetIt.instance;
+    if (!di.isRegistered<SeerrRepository>()) return [];
+    final client = di<MediaServerClient>();
+    final serverId = di<MediaServerClientFactory>().serverIdOf(client);
+    final ids = await di.getAsync<SeerrRepository>().then(aimflixVerfuegbareAnfragen)
+        .timeout(const Duration(seconds: 5));
+    if (ids.isEmpty || !aktuell()) return [];
+    final antwort = await client.itemsApi.getItems(
+      ids: ids, fields: 'ProviderIds,ProductionYear,SortName', recursive: true,
+      enableUserData: true, enableTotalRecordCount: false,
+    );
+    String normal(String id) => id.replaceAll('-', '').toLowerCase();
+    final nachId = {for (final item in _items(antwort, serverId)) normal(item.id): item};
+    return [for (final id in ids) ?nachId.remove(normal(id))];
+  }
+
+  static List<AggregatedItem> _items(Map<String, dynamic> antwort, String serverId) {
     final liste = antwort['Items'] as List? ?? const [];
     return withoutBlockedItems([
       for (final raw in liste.whereType<Map<String, dynamic>>())
         if (raw['Id'] != null)
           AggregatedItem(
             id: raw['Id'].toString(),
-            serverId: _serverId,
+            serverId: serverId,
             rawData: raw,
           ),
     ]);
@@ -177,7 +225,7 @@ class AimflixReihenLader {
         enableImageTypes: 'Logo', enableUserData: false, enableTotalRecordCount: false,
         startIndex: start, limit: seite,
       );
-      for (final box in _items(antwort)) {
+      for (final box in _items(antwort, _serverId)) {
         if (gesucht.contains(box.name)) nachId[box.id] = box;
       }
       if (((antwort['Items'] as List?)?.length ?? 0) < seite) break;
@@ -199,7 +247,7 @@ class AimflixReihenLader {
           limit: nachJahr ? 40 : 300,
         );
         final items = aimflixOrdne(
-          _items(antwort),
+          _items(antwort, _serverId),
           sammlung,
           _konfig.timelines,
           aimflixFolgeAus(box.rawData),
