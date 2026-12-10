@@ -6041,7 +6041,8 @@ class _ContentRowsState extends State<_ContentRows>
   }) {
     final suppressFocusGlow = ThemeRegistry.active.borders.focusGlow.isNotEmpty;
     final hideWatchProgress = prefs.get(UserPreferences.hideHomeWatchProgress);
-    final hideUnwatchedCount = prefs.get(UserPreferences.hideHomeUnwatchedCount);
+    // aimflix: Keine rote Zahl ungesehener Folgen auf der Startseite.
+    final hideUnwatchedCount = aimflixThemeAktiv || prefs.get(UserPreferences.hideHomeUnwatchedCount);
     final showMediaTypeBadges = showsMediaTypeBadges(
       prefs.get(UserPreferences.mediaTypeBadgeBehavior),
       row.items,

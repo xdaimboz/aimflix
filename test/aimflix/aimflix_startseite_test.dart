@@ -40,6 +40,15 @@ void main() {
     )));
   });
 
+  test('Home zeigt bei aimflix keine Zahl ungesehener Folgen', () {
+    final home = File('lib/ui/screens/home/home_screen.dart').readAsStringSync();
+    expect(home, contains(
+      'final hideUnwatchedCount = aimflixThemeAktiv || '
+      'prefs.get(UserPreferences.hideHomeUnwatchedCount);',
+    ));
+    expect(home, contains('unplayedCount: hideUnwatchedCount ? null : item.unplayedItemCount,'));
+  });
+
   test('Sammlungen folgen den Home-Reihen, Watch Party bleibt vorn', () {
     ThemeRegistry.registerStoreTheme(aimflixThemeSpec);
     ThemeRegistry.setActiveById('aimflix');
