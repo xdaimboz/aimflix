@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:server_core/server_core.dart';
@@ -56,7 +54,7 @@ class AimflixBanner {
   const AimflixBanner({
     required this.titel,
     required this.autoplay,
-    this.intervall = const Duration(seconds: 8),
+    this.intervall = const Duration(seconds: 7),
   });
 }
 
@@ -97,9 +95,10 @@ Future<AimflixBanner?> aimflixBannerLaden(
     return AimflixBanner(
       titel: titel,
       autoplay: daten['autoplay'] == true,
+      // Die App wechselt höchstens alle 7 s, auch wenn Featured (Web) länger wartet.
       intervall: ms != null && ms > 0
-          ? Duration(milliseconds: math.max(3000, ms))
-          : const Duration(seconds: 8),
+          ? Duration(milliseconds: ms.clamp(3000, 7000))
+          : const Duration(seconds: 7),
     );
   } catch (_) {
     return null;

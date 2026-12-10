@@ -146,6 +146,22 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Titelwechsel blendet weich über statt hart zu schneiden', (tester) async {
+    const takt = Duration(seconds: 2);
+    await _zeigen(tester, banner: const AimflixBanner(
+      titel: _titel, autoplay: true, intervall: takt,
+    ));
+    await _taste(tester, LogicalKeyboardKey.arrowDown);
+    await tester.pump(takt);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Erster Film'), findsOneWidget);
+    expect(find.text('Zweiter Film'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text('Erster Film'), findsNothing);
+    expect(find.text('Zweiter Film'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Gescrollt wechseln D-Pad und Pfeilknopf den Titel', (tester) async {
     final oben = ValueNotifier(false);
     addTearDown(oben.dispose);

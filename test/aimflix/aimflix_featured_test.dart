@@ -113,7 +113,7 @@ void main() {
     expect(titel.minuten, 110);
   });
 
-  test('fehlende Angaben bleiben leer, Standardintervall ist acht Sekunden', () async {
+  test('fehlende Angaben bleiben leer, Standardintervall ist sieben Sekunden', () async {
     final banner = (await laden())!;
     final titel = banner.titel.single;
     expect(titel.hasLogo, isFalse);
@@ -125,9 +125,9 @@ void main() {
     expect(titel.bewertung, isNull);
     expect(titel.jahr, isNull);
     expect(titel.minuten, isNull);
-    expect(banner.intervall, const Duration(seconds: 8));
+    expect(banner.intervall, const Duration(seconds: 7));
     adapter.antwort['autoplayInterval'] = 0;
-    expect((await laden())!.intervall, const Duration(seconds: 8));
+    expect((await laden())!.intervall, const Duration(seconds: 7));
   });
 
   for (final status in [404, 201]) {
@@ -147,9 +147,11 @@ void main() {
     expect(anfrage.connectTimeout, const Duration(seconds: 10));
     expect(anfrage.receiveTimeout, const Duration(seconds: 10));
   });
-  test('Intervalle als Dezimalzahl und mindestens drei Sekunden', () async {
-    adapter.antwort['autoplayInterval'] = 8000.0;
-    expect((await laden())!.intervall, const Duration(seconds: 8));
+  test('Intervalle als Dezimalzahl, drei bis sieben Sekunden', () async {
+    adapter.antwort['autoplayInterval'] = 6000.0;
+    expect((await laden())!.intervall, const Duration(seconds: 6));
+    adapter.antwort['autoplayInterval'] = 10000;
+    expect((await laden())!.intervall, const Duration(seconds: 7));
     adapter.antwort['autoplayInterval'] = 500;
     expect((await laden())!.intervall, const Duration(seconds: 3));
   });

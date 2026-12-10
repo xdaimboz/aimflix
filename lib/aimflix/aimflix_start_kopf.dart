@@ -348,14 +348,16 @@ class _AimflixStartKopfState extends State<AimflixStartKopf>
       child: FocusTraversalGroup(
         policy: OrderedTraversalPolicy(),
         child: Stack(fit: StackFit.expand, children: [
-          if (hintergrund != null)
-            OfflineAwareImage(
-              imageUrl: hintergrund,
-              useOldImageOnUrlChange: true,
-              fit: BoxFit.cover,
-              priority: ImageFetchPriority.high,
-              errorWidget: (_, _, _) => const SizedBox.shrink(),
-            ),
+          _ueberblenden(StackFit.expand, Alignment.center, hintergrund == null
+              ? SizedBox.shrink(key: ValueKey(t.id))
+              : OfflineAwareImage(
+                  key: ValueKey(t.id),
+                  imageUrl: hintergrund,
+                  useOldImageOnUrlChange: true,
+                  fit: BoxFit.cover,
+                  priority: ImageFetchPriority.high,
+                  errorWidget: (_, _, _) => const SizedBox.shrink(),
+                )),
           const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
             begin: Alignment.centerLeft, end: Alignment.centerRight,
             colors: [_hintergrund, _durchsichtig], stops: [0, .6],
@@ -376,7 +378,8 @@ class _AimflixStartKopfState extends State<AimflixStartKopf>
             child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.bottomLeft,
               child: SizedBox(width: inhaltsBreite, child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ConstrainedBox(
+              _ueberblenden(StackFit.loose, Alignment.centerLeft, ConstrainedBox(
+                key: ValueKey(t.id),
                 constraints: BoxConstraints(maxWidth: breite * .4, maxHeight: hoehe * .25),
                 child: logo == null
                     ? name
@@ -387,14 +390,16 @@ class _AimflixStartKopfState extends State<AimflixStartKopf>
                         priority: ImageFetchPriority.high,
                         errorWidget: (_, _, _) => name,
                       ),
-              ),
+              )),
               SizedBox(height: 12 * s),
               ListenableBuilder(
                 listenable: userDataSync,
                 builder: (_, _) => _angaben(t, s),
               ),
-              if (t.tagline?.trim().isNotEmpty == true)
-                Padding(
+              _ueberblenden(StackFit.loose, Alignment.topLeft, t.tagline?.trim().isNotEmpty != true
+                ? SizedBox.shrink(key: ValueKey(t.id))
+                : Padding(
+                  key: ValueKey(t.id),
                   padding: EdgeInsets.only(top: 8 * s),
                   child: Text(
                     t.tagline!,
@@ -404,7 +409,7 @@ class _AimflixStartKopfState extends State<AimflixStartKopf>
                       color: Colors.white, fontSize: 26 * s, fontStyle: FontStyle.italic,
                     ),
                   ),
-                ),
+                )),
               SizedBox(height: 18 * s),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -426,6 +431,20 @@ class _AimflixStartKopfState extends State<AimflixStartKopf>
       ),
     );
   }
+
+  /// Weicher Titelwechsel: altes und neues Bild blenden ineinander. Nichts
+  /// Fokussierbares hineinlegen, sonst gibt es Knöpfe kurz doppelt.
+  Widget _ueberblenden(StackFit fit, Alignment ausrichtung, Widget kind) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 600),
+        switchInCurve: Curves.easeInOut,
+        switchOutCurve: Curves.easeInOut,
+        layoutBuilder: (aktuell, vorige) => Stack(
+          fit: fit,
+          alignment: ausrichtung,
+          children: [...vorige, ?aktuell],
+        ),
+        child: kind,
+      );
 
   Widget _angaben(AimflixBannerTitel t, double s) {
     final text = [
