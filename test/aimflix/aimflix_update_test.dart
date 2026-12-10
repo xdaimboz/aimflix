@@ -121,7 +121,7 @@ void main() {
       expect(await dienst.checkForUpdateIfDue(), isNull);
       expect(store.getInt('app_update_last_check_ms'), greaterThan(0));
       expect(store.getString('app_update_last_notified_version'), isNull);
-      await dienst.angebotAngezeigt(angebot!.version);
+      await dienst.angebotVertagt(angebot!.version);
       await store.setInt('app_update_last_check_ms', 0);
       expect(await pruefen(), isNull);
     });
@@ -182,7 +182,7 @@ void main() {
     OverlaySheetController.closeTopSheet();
     await tester.pumpAndSettle();
     expect(find.text('aimflix 1.1.0 ist da'), findsOneWidget);
-    expect(store.getString('app_update_last_notified_version'), _info.version);
+    expect(store.getString('app_update_last_notified_version'), isNull);
     expect(Focus.of(tester.element(find.text('Jetzt aktualisieren'))).hasFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
@@ -193,6 +193,7 @@ void main() {
     await tester.tap(find.text('Später'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
+    expect(store.getString('app_update_last_notified_version'), _info.version);
   });
 
   Future<void> dialogOeffnen(WidgetTester tester, _Installer installer) async {
@@ -227,6 +228,49 @@ void main() {
     await tester.pump();
     expect(dahinter.hasFocus, isFalse);
     expect(Focus.of(tester.element(find.text('Jetzt aktualisieren'))).hasFocus, isTrue);
+  });
+
+  testWidgets('Auch nach einem Fehlversuch holt der Dialog den Fokus zurück', (tester) async {
+    final dahinter = FocusNode();
+    addTearDown(dahinter.dispose);
+    final installer = _Installer();
+    await tester.pumpWidget(MaterialApp(home: Builder(
+      builder: (context) => Column(children: [
+        Focus(focusNode: dahinter, child: const SizedBox(width: 10, height: 10)),
+        TextButton(
+          onPressed: () => zeigeAimflixUpdateDialog(context, _info, installer: installer),
+          child: const Text('Öffnen'),
+        ),
+      ]),
+    )));
+    await tester.tap(find.text('Öffnen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jetzt aktualisieren'));
+    await tester.pumpAndSettle();
+    installer.ergebnis.complete(AimflixInstallErgebnis.berechtigungFehlt);
+    await tester.pumpAndSettle();
+    dahinter.requestFocus();
+    await tester.pumpAndSettle();
+    expect(dahinter.hasFocus, isFalse);
+    expect(Focus.of(tester.element(find.text('Jetzt aktualisieren'))).hasFocus, isTrue);
+  });
+
+  testWidgets('Nach einem Fehlversuch bleibt die Version offen und wird wieder angeboten', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = PreferenceStore();
+    await store.init();
+    GetIt.instance.registerSingleton<AppUpdateService>(AppUpdateService(store, UserPreferences(store)));
+    addTearDown(() => GetIt.instance.reset());
+    final installer = _Installer();
+    await dialogOeffnen(tester, installer);
+    await tester.tap(find.text('Jetzt aktualisieren'));
+    await tester.pumpAndSettle();
+    installer.ergebnis.complete(AimflixInstallErgebnis.downloadFehler);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Später'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(store.getString('app_update_last_notified_version'), isNull);
   });
 
   testWidgets('Später behält den Fokus nach der Öffnungsverzögerung', (tester) async {

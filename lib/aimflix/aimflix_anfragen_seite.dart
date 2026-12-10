@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
@@ -18,6 +19,7 @@ import '../ui/widgets/navigation_layout.dart';
 import '../ui/widgets/offline_aware_image.dart';
 import '../ui/widgets/seerr/seerr_image_urls.dart';
 import '../ui/widgets/seerr_download_progress_bar.dart';
+import '../ui/widgets/top_toolbar.dart';
 import '../util/focus/row_focus_coordinator.dart';
 import 'aimflix_theme.dart';
 
@@ -33,6 +35,7 @@ enum _Bereich {
 
 const _verlaufLimit = 30;
 const _takt = Duration(seconds: 15);
+const _fehlerTakt = Duration(minutes: 1);
 typedef _Eintrag = ({SeerrRequest anfrage, SeerrRequestsViewModel modell});
 
 int? _medienstatus(SeerrRequest anfrage) =>
@@ -125,45 +128,54 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
     }
   }
 
+  // Nach einem Ladefehler bleibt die Seite stehen und lädt eine Minute später ganz neu.
   void _planeTakt([Duration nach = _takt]) {
-    if (_sichtbar && !_teilfehler &&
-        _modelle[SeerrRequestFilter.processing]!.state.requests.isNotEmpty) {
+    _timer?.cancel();
+    if (!_sichtbar || _modelle.isEmpty) return;
+    if (_teilfehler) {
+      _timer = Timer(_fehlerTakt, () => _laden(still: true));
+    } else if (_modelle[SeerrRequestFilter.processing]!.state.requests.isNotEmpty) {
       _timer = Timer(nach, _downloadsAuffrischen);
     }
   }
 
   Future<void> _downloadsAuffrischen() async {
     if (!_sichtbar || _beschaeftigt || _teilfehler) return;
+    var naechster = _takt;
     final vorgang = _ladevorgang;
     _beschaeftigt = true;
     try {
       final geladen = await _modelle[SeerrRequestFilter.processing]!.pollVisibleDownloads();
       if (geladen && vorgang == _ladevorgang) _letzteLadung = clock.now();
     } catch (_) {
-      if (vorgang == _ladevorgang) _teilfehler = true;
+      naechster = _fehlerTakt;
     } finally {
       if (vorgang == _ladevorgang) {
         _beschaeftigt = false;
-        _planeTakt();
+        _planeTakt(naechster);
       }
     }
   }
 
-  Future<void> _laden() async {
+  Future<void> _laden({bool still = false}) async {
     if (!_sichtbar || _beschaeftigt) return;
     _beschaeftigt = true;
     final vorgang = ++_ladevorgang;
     final neue = <SeerrRequestFilter, SeerrRequestsViewModel>{};
     var gleicherZugriff = false;
+    var zugriffVerloren = false;
     try {
       final repo = await GetIt.instance.getAsync<SeerrRepository>();
       if (vorgang != _ladevorgang) return;
       await repo.ensureInitialized();
-      if (vorgang != _ladevorgang || !repo.isAvailable) return;
+      if (vorgang != _ladevorgang) return;
+      zugriffVerloren = !repo.isAvailable;
+      if (zugriffVerloren) return;
       final user = await repo.getCurrentUser();
       if (vorgang != _ladevorgang) return;
       final bisher = _modelle[SeerrRequestFilter.pending]?.state.currentUser;
       gleicherZugriff = bisher?.id == user.id && bisher?.permissions == user.permissions;
+      zugriffVerloren = !gleicherZugriff;
       for (final filter in _Bereich.values.expand((bereich) => bereich.filter)) {
         neue[filter] = SeerrRequestsViewModel.forPage(repo, user, filter, () =>
             _sichtbar && (vorgang == _ladevorgang || identical(neue, _modelle)));
@@ -197,8 +209,9 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
       for (final modell in neue.values) {
         modell.addListener(_aktualisieren);
       }
-    } catch (_) {
-      // Auch ein fehlender Proxy oder eine abgelaufene Sitzung landet im Hinweis.
+    } catch (e) {
+      // Ein Netzfehler sagt nichts über den Zugriff, dann bleibt die geladene Seite stehen.
+      zugriffVerloren |= e is DioException && const {401, 403}.contains(e.response?.statusCode);
     } finally {
       final erfolgreich = identical(neue, _modelle);
       if (!erfolgreich) {
@@ -210,12 +223,14 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
         _beschaeftigt = false;
         _letzteLadung = clock.now();
         _teilfehler = !erfolgreich;
-        if (!erfolgreich && !gleicherZugriff) _modelleVerwerfen();
-        if (erfolgreich) _planeTakt();
+        if (!erfolgreich && zugriffVerloren) _modelleVerwerfen();
+        _planeTakt();
         final fokusId = _fokusId;
         setState(() {});
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (vorgang != _ladevorgang || !_sichtbar) return;
+          // Beim stillen Nachladen kann der Nutzer schon in der Leiste stehen.
+          if (still && TopToolbar.isFocusedNotifier.value) return;
           _fokusWiederherstellen(fokusId);
         });
       }
@@ -254,7 +269,7 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
   void _aktualisieren() {
     if (!_teilfehler && _modelle.values.any((m) => m.state.error != null)) {
       _teilfehler = true;
-      _timer?.cancel();
+      _planeTakt();
     }
     if (_sichtbar) setState(() {});
   }

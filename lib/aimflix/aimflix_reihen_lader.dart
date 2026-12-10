@@ -117,7 +117,7 @@ class AimflixStartSpeicher {
       final items = await (ladeNeuFuerDich?.call() ?? AimflixReihenLader._anfragenLaden(aktuell));
       if (aktuell()) _setAnfragen(userDataSync.applyAll(items));
     } catch (_) {
-      if (aktuell()) _setAnfragen(const []);
+      // Bei einem Aussetzer bleibt die Reihe stehen wie Banner und Sammlungen.
     }
   }
 

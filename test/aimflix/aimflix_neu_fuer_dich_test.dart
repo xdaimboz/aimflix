@@ -47,18 +47,33 @@ void main() {
     verify(() => repo.ensureInitialized()).called(1);
     verifyNever(() => repo.getCurrentUser());
   });
-  test('Seerr-Fehler oder Zeitlimit ergibt keine Reihe und blockiert nicht', () async {
+  test('Seerr-Fehler und Zeitlimit werden gemeldet und blockieren nicht', () async {
     when(() => repo.getCurrentUser()).thenThrow(StateError('offline'));
-    expect(await aimflixVerfuegbareAnfragen(repo), isEmpty);
+    await expectLater(aimflixVerfuegbareAnfragen(repo), throwsStateError);
     fakeAsync((zeit) {
       when(() => repo.ensureInitialized()).thenAnswer((_) => Completer<void>().future);
-      List<String>? ergebnis;
-      aimflixVerfuegbareAnfragen(repo).then((ids) => ergebnis = ids);
+      Object? ergebnis;
+      aimflixVerfuegbareAnfragen(repo).then<void>((ids) => ergebnis = ids, onError: (Object e) => ergebnis = e);
       zeit.elapse(const Duration(seconds: 4));
       expect(ergebnis, isNull);
       zeit.elapse(const Duration(seconds: 1));
-      expect(ergebnis, isEmpty);
+      expect(ergebnis, isA<TimeoutException>());
     });
+  });
+  test('ein Seerr-Aussetzer lässt die vorhandene Reihe stehen, eine leere Antwort entfernt sie', () async {
+    final start = AimflixStartSpeicher((_) {}, () {})..wechsleSitzung('server|user');
+    addTearDown(start.dispose);
+    Future<void> laden(Future<List<AggregatedItem>> Function() anfragen) async {
+      await start.laden(erzwingen: true, ladeBanner: () async => null, nochAktuell: () => true,
+        ladeReihen: () async => const AimflixStartDaten(reihen: [], kacheln: []), ladeNeuFuerDich: anfragen);
+      await pumpEventQueue();
+    }
+    await laden(() async => [const AggregatedItem(id: 'a', serverId: 's', rawData: {})]);
+    expect(start.neuFuerDich!.items.single.id, 'a');
+    await laden(() async => throw TimeoutException('seerr'));
+    expect(start.neuFuerDich?.items.single.id, 'a');
+    await laden(() async => []);
+    expect(start.neuFuerDich, isNull);
   });
   test('nur verfügbare Anfragen des eigenen Nutzers, in Antwort-Reihenfolge, ohne Dubletten', () async {
     anfragen(['c', 'a', 'c', 'b']);

@@ -2,6 +2,7 @@ import '../data/models/aggregated_item.dart';
 import '../data/models/home_row.dart';
 import '../data/repositories/seerr_repository.dart';
 
+/// Wirft bei Fehler und Zeitlimit. Eine leere Liste heißt, dass es nichts gibt.
 Future<List<String>> aimflixVerfuegbareAnfragen(SeerrRepository repo) async {
   Future<List<String>> laden() async {
     await repo.ensureInitialized();
@@ -20,11 +21,7 @@ Future<List<String>> aimflixVerfuegbareAnfragen(SeerrRepository repo) async {
     return ids.toList();
   }
 
-  try {
-    return await laden().timeout(const Duration(seconds: 5));
-  } catch (_) {
-    return [];
-  }
+  return laden().timeout(const Duration(seconds: 5));
 }
 
 HomeRow? aimflixNeuFuerDichReihe(List<AggregatedItem> items) {

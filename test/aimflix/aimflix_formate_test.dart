@@ -62,7 +62,7 @@ void main() {
     }
   });
 
-  testWidgets('Endet um folgt auch bei abweichender App-Vorgabe dem Gerät', (tester) async {
+  testWidgets('Endet um folgt dem 24-Stunden-Schalter der App, nicht dem Gerät', (tester) async {
     ThemeRegistry.registerStoreTheme(aimflixThemeSpec);
     ThemeRegistry.setActiveById('aimflix');
     addTearDown(() {
@@ -75,10 +75,10 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: MediaQuery(
-          data: MediaQueryData(alwaysUse24HourFormat: tag),
+          data: MediaQueryData(alwaysUse24HourFormat: !tag),
           child: Builder(builder: (context) => Text(formatPlaybackEndsAt(
             context, position: Duration.zero, duration: const Duration(hours: 1),
-            use24Hour: !tag,
+            use24Hour: tag,
           ))),
         ),
       ));

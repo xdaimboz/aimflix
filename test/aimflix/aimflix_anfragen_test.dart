@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:moonfin/ui/navigation/destinations.dart';
 import 'package:moonfin/ui/navigation/route_lifecycle_observer.dart';
 import 'package:moonfin/ui/widgets/navigation_layout.dart';
 import 'package:moonfin/ui/widgets/seerr_download_progress_bar.dart';
+import 'package:moonfin/ui/widgets/top_toolbar.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
 class _FakeSeerr extends Fake implements SeerrRepository {
@@ -27,6 +29,7 @@ class _FakeSeerr extends Fake implements SeerrRepository {
   bool enabled = true;
   bool sessionExpired = false;
   bool admin = false;
+  Object? nutzerFehler;
 
   @override
   bool get serverReportsEnabled => enabled;
@@ -37,6 +40,7 @@ class _FakeSeerr extends Fake implements SeerrRepository {
 
   @override
   Future<SeerrUser> getCurrentUser() async {
+    if (nutzerFehler case final fehler?) throw fehler;
     if (sessionExpired) throw StateError('Session expired');
     return SeerrUser(id: 7, permissions: admin ? SeerrPermission.admin : 0);
   }
@@ -345,7 +349,50 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Fehler im Download-Takt stoppt Abrufe bis zur Rückkehr', (tester) async {
+  testWidgets('Ein Netzaussetzer lässt die geladene Seite stehen, eine abgelaufene Anmeldung nicht', (tester) async {
+    addTearDown(() => TopToolbar.isFocusedNotifier.value = false);
+    repo.rows['pending'] = [_request(7, '2026-11-01', pending: true)];
+    await _pump(tester);
+    Future<void> zurueckkehren() async {
+      final context = tester.element(find.byType(AimflixAnfragenSeite));
+      unawaited(showDialog<void>(context: context, builder: (_) => const Text('Dialog')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 31));
+      Navigator.of(context).pop();
+      await tester.pumpAndSettle();
+    }
+    DioException fehler([int? status]) {
+      final anfrage = RequestOptions(path: '/auth/me');
+      return DioException(requestOptions: anfrage,
+          response: status == null ? null : Response<void>(requestOptions: anfrage, statusCode: status));
+    }
+    repo.nutzerFehler = fehler();
+    await zurueckkehren();
+    expect(find.text('Titel 7'), findsWidgets);
+    expect(find.text('Anfragen sind gerade nicht erreichbar.'), findsNothing);
+    // Auch ohne laufenden Download lädt die Seite nach einer Minute still nach.
+    repo.reads.clear();
+    repo.nutzerFehler = null;
+    repo.rows['pending']!.add(_request(8, '2026-11-02', pending: true));
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pump();
+    TopToolbar.isFocusedNotifier.value = true;
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pumpAndSettle();
+    expect(repo.reads, contains(('pending', 7, 0)));
+    expect(find.text('Titel 8'), findsWidgets);
+    // Wer inzwischen in der Leiste steht, behält dort den Fokus.
+    expect(find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration == aimflixFokusrahmen), findsNothing);
+    TopToolbar.isFocusedNotifier.value = false;
+
+    repo.nutzerFehler = fehler(401);
+    await zurueckkehren();
+    expect(find.text('Titel 7'), findsNothing);
+    expect(find.text('Anfragen sind gerade nicht erreichbar.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Fehler im Download-Takt versucht es nach einer Minute erneut', (tester) async {
     repo.rows['processing'] = [_request(7, '2026-11-01', download: true)];
     await _pump(tester);
     repo.reads.clear();
@@ -354,8 +401,14 @@ void main() {
     expect(repo.reads, [('processing', 7, 0)]);
     repo.reads.clear();
     repo.fehler = null;
-    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 59));
     expect(repo.reads, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.reads, [('processing', 7, 0)]);
+    repo.reads.clear();
+    await tester.pump(const Duration(seconds: 15));
+    expect(repo.reads, [('processing', 7, 0)]);
+    await tester.pump(const Duration(seconds: 1));
 
     await _key(tester, LogicalKeyboardKey.select);
     GoRouter.of(tester.element(find.text('/seerr/media/7?mediaType=tv'))).pop();

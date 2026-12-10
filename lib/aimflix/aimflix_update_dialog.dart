@@ -251,6 +251,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   String _text =
       'Jetzt aktualisieren? Deine Anmeldung und Einstellungen bleiben erhalten. aimflix schließt sich dabei, öffne es danach einfach wieder.';
   bool _laedt = false;
+  bool _versucht = false;
   bool _wartetAufAndroid = false;
   bool _abbruchGewuenscht = false;
   double? _fortschritt;
@@ -268,13 +269,16 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _fokussieren();
-      if (GetIt.instance.isRegistered<AppUpdateService>()) {
-        unawaited(GetIt.instance<AppUpdateService>().angebotAngezeigt(widget.info.version)
-            .catchError((Object e) {
-          debugPrint('aimflix-update: Versionshinweis nicht gespeichert ($e)');
-        }));
-      }
     });
+  }
+
+  // Erst „Später“ erledigt die Version. Nach einem Fehlversuch wird sie wieder angeboten.
+  void _vertagen() {
+    if (_versucht || !GetIt.instance.isRegistered<AppUpdateService>()) return;
+    unawaited(GetIt.instance<AppUpdateService>().angebotVertagt(widget.info.version)
+        .catchError((Object e) {
+      debugPrint('aimflix-update: Versionshinweis nicht gespeichert ($e)');
+    }));
   }
 
   void _fokussieren() {
@@ -290,7 +294,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (fokus == scope || fokus.ancestors.contains(scope)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_abbrechen.context != null) {
+      // Nicht am Kontext des Knopfs erkennen: Der bleibt auch nach dem Ausbauen gesetzt.
+      if (_laedt && !_wartetAufAndroid) {
         _abbrechen.requestFocus();
       } else {
         _fokussieren();
@@ -311,6 +316,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     if (_laedt) return;
     setState(() {
       _laedt = true;
+      _versucht = true;
       _fortschritt = null;
       _text = 'Lade Update …';
     });
@@ -367,6 +373,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_laedt,
+    onPopInvokedWithResult: (geschlossen, _) {
+      if (geschlossen) _vertagen();
+    },
     child: Focus(
       canRequestFocus: false,
       skipTraversal: true,

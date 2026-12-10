@@ -174,7 +174,7 @@ class AppUpdateService {
       );
     }
 
-    if (!kAimflix) await _store.setString(_lastNotifiedVersionKey, release.version); // aimflix: Erst beim Anzeigen merken.
+    if (!kAimflix) await _store.setString(_lastNotifiedVersionKey, release.version); // aimflix: Erst bei „Später“ merken.
 
     final asset = _selectAsset(release.assets);
     return DesktopUpdateCheckResult(
@@ -190,8 +190,8 @@ class AppUpdateService {
     );
   }
 
-  // aimflix: Der Dialog wurde tatsächlich geöffnet.
-  Future<void> angebotAngezeigt(String version) async {
+  // aimflix: Der Nutzer will diese Version nicht von selbst noch einmal angeboten bekommen.
+  Future<void> angebotVertagt(String version) async {
     if (kAimflix) await _store.setString(_lastNotifiedVersionKey, version);
   }
 
