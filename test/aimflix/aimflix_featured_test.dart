@@ -3,8 +3,13 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:moonfin/aimflix/aimflix_featured.dart';
+import 'package:moonfin/data/utils/blocked_ratings.dart';
+import 'package:moonfin/preference/user_preferences.dart';
 import 'package:server_core/server_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Client extends Fake implements MediaServerClient {
   @override
@@ -62,6 +67,7 @@ class _Adapter implements HttpClientAdapter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final client = _Client();
   late Dio dio;
   late _Adapter adapter;
@@ -169,5 +175,33 @@ void main() {
     expect((await laden())!.titel.map((t) => t.id), ['a', 'b']);
     adapter.antwort['items'] = [null];
     expect(await laden(), isNull);
+  });
+
+  test('Alterssperre filtert gesperrte Titel und liefert bei Vollsperre leere Liste', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = PreferenceStore();
+    await store.init();
+    final prefs = UserPreferences(store);
+    GetIt.instance.registerSingleton<UserPreferences>(prefs);
+    addTearDown(() async {
+      resetParentalFilterCache();
+      await GetIt.instance.reset();
+    });
+    await prefs.set(UserPreferences.blockedParentalRatings, 'FSK-16');
+    resetParentalFilterCache();
+
+    adapter.antwort['items'] = [
+      {'id': 'a', 'name': 'Frei', 'official_rating': 'FSK-6'},
+      {'id': 'b', 'name': 'Gesperrt', 'official_rating': 'FSK-16'},
+    ];
+    final gemischt = (await laden())!;
+    expect(gemischt.titel.map((t) => t.id), ['a']);
+
+    adapter.antwort['items'] = [
+      {'id': 'b', 'name': 'Gesperrt', 'official_rating': 'FSK-16'},
+    ];
+    final gesperrt = await laden();
+    expect(gesperrt, isNotNull);
+    expect(gesperrt!.titel, isEmpty);
   });
 }

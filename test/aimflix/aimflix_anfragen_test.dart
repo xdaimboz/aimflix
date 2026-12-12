@@ -27,6 +27,7 @@ class _FakeSeerr extends Fake implements SeerrRepository {
   String? fehler;
   bool signedIn = true;
   bool enabled = true;
+  bool pruefungGescheitert = false;
   bool sessionExpired = false;
   bool admin = false;
   Object? nutzerFehler;
@@ -35,6 +36,8 @@ class _FakeSeerr extends Fake implements SeerrRepository {
   bool get serverReportsEnabled => enabled;
   @override
   bool get isAvailable => enabled && signedIn;
+  @override
+  bool get aimflixPruefungGescheitert => pruefungGescheitert;
   @override
   Future<void> ensureInitialized({bool force = false}) async {}
 
@@ -392,6 +395,41 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Gescheiterte Seerr-Prüfung behält geladene Karten, fehlende Anmeldung verwirft sie', (tester) async {
+    repo.rows['pending'] = [_request(7, '2026-11-01', pending: true)];
+    await _pump(tester);
+    Future<void> zurueckkehren() async {
+      final context = tester.element(find.byType(AimflixAnfragenSeite));
+      unawaited(showDialog<void>(context: context, builder: (_) => const Text('Dialog')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 31));
+      Navigator.of(context).pop();
+      await tester.pumpAndSettle();
+    }
+
+    repo.signedIn = false;
+    repo.pruefungGescheitert = true;
+    await zurueckkehren();
+    expect(find.text('Titel 7'), findsWidgets);
+    expect(find.text('Anfragen sind gerade nicht erreichbar.'), findsNothing);
+
+    repo.reads.clear();
+    repo.signedIn = true;
+    repo.pruefungGescheitert = false;
+    repo.rows['pending']!.add(_request(8, '2026-11-02', pending: true));
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pumpAndSettle();
+    expect(repo.reads, contains(('pending', 7, 0)));
+    expect(find.text('Titel 8'), findsWidgets);
+
+    repo.signedIn = false;
+    repo.pruefungGescheitert = false;
+    await zurueckkehren();
+    expect(find.text('Titel 7'), findsNothing);
+    expect(find.text('Anfragen sind gerade nicht erreichbar.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Fehler im Download-Takt versucht es nach einer Minute erneut', (tester) async {
     repo.rows['processing'] = [_request(7, '2026-11-01', download: true)];
     await _pump(tester);
@@ -417,6 +455,35 @@ void main() {
     repo.reads.clear();
     await tester.pump(const Duration(seconds: 15));
     expect(repo.reads, [('processing', 7, 0)]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Fertiger Download lädt still neu und wandert in den Verlauf', (tester) async {
+    repo.rows['processing'] = [_request(3, '2026-11-01', download: true)];
+    await _pump(tester);
+    expect(find.text('Downloads'), findsOneWidget);
+    expect(find.text('Verlauf'), findsNothing);
+
+    repo.reads.clear();
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(repo.reads, [('processing', 7, 0)]);
+    expect(find.text('Downloads'), findsOneWidget);
+
+    repo.reads.clear();
+    repo.rows['processing'] = [];
+    repo.rows['available'] = [
+      _request(3, '2026-11-01', mediaStatus: SeerrMediaStatus.available),
+    ];
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(repo.reads, containsAll([
+      for (final filter in ['pending', 'approved', 'processing', 'available']) (filter, 7, 0),
+    ]));
+    expect(repo.reads.where((r) => r.$1 == 'processing'), hasLength(2));
+    expect(find.text('Downloads'), findsNothing);
+    expect(find.text('Verlauf'), findsOneWidget);
+    expect(find.text('Titel 3'), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

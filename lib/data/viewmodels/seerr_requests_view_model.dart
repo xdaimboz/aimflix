@@ -148,6 +148,8 @@ class SeerrRequestsViewModel extends ChangeNotifier {
   final Map<String, int> _arrQueueFetches = {};
 
   final bool Function()? _pageActive; // aimflix: Sichtbarkeit beim Abschluss laufender Abrufe prüfen.
+  bool _downloadListeVeraltet = false; // aimflix: Downloads haben sich seit dem Laden geändert.
+  bool get downloadListeVeraltet => _downloadListeVeraltet; // aimflix: Seite lädt dann still komplett neu.
   SeerrRequestsViewModel(this._repo, [this._prefs]) : _pageActive = null; // aimflix: Moonfin taktet selbst.
 
   // aimflix: Die Seite teilt Sitzung und Takt zwischen ihren festen Filtern.
@@ -262,6 +264,15 @@ class SeerrRequestsViewModel extends ChangeNotifier {
       );
       if (_pageInactive) return; // aimflix: Keine weiteren Queue-Abrufe hinter einem Dialog.
       final fresh = {for (final r in response.results) r.id: r};
+      // aimflix: Fertiger oder neuer Download erfordert einen stillen Vollabruf der Seite.
+      // shortcut: Vergleich nur bei einer Seite (< 20 Downloads), bei mehr erst beim Neuöffnen.
+      if (_pageActive != null && response.results.length < _pageSize) {
+        final aktuell = {for (final r in _state.requests) r.id};
+        if (!setEquals(fresh.keys.toSet(), aktuell)) {
+          _downloadListeVeraltet = true;
+          return;
+        }
+      }
       var changed = false;
       final requests = _state.requests.map((r) {
         final updated = fresh[r.id];
@@ -372,6 +383,7 @@ class SeerrRequestsViewModel extends ChangeNotifier {
   }
 
   Future<void> load({bool isRefresh = false}) async {
+    _downloadListeVeraltet = false; // aimflix: Frischer Abruf setzt den Veraltet-Merker zurück.
     _state = _state.copyWith(
       isLoading: !isRefresh,
       isRefreshing: isRefresh,

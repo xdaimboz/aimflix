@@ -45,6 +45,7 @@ import 'package:moonfin/ui/screens/detail/quick_look/quick_look_detail_content.d
 import 'package:moonfin/ui/screens/settings/settings_side_panel.dart';
 import 'package:moonfin/l10n/app_localizations_de.dart';
 import 'package:moonfin/ui/widgets/focus/hub_focus_memory.dart';
+import 'package:moonfin/ui/widgets/left_sidebar.dart';
 import 'package:moonfin/ui/widgets/navigation_layout.dart';
 import 'package:moonfin/ui/widgets/settings/settings_panel.dart';
 import 'package:moonfin/ui/widgets/skeleton/skeleton_detail_screen.dart';
@@ -1052,4 +1053,46 @@ void main() {
       });
     }
   }
+
+  testWidgets('Gespeicherte Seitenleiste wird im aimflix-Theme auf oben korrigiert, ohne aimflix bleibt sie erhalten', (tester) async {
+    final prefs = GetIt.instance<UserPreferences>();
+    await prefs.set(UserPreferences.navbarPosition, NavbarPosition.left);
+    await _pump(
+      tester,
+      location: '/seite',
+      routes: [
+        GoRoute(
+          path: '/seite',
+          builder: aimflixSeitenBuilder(
+            builder: (_, _) => const Scaffold(body: Text('Seiteninhalt')),
+          ),
+        ),
+      ],
+    );
+    expect(find.byType(TopToolbar), findsOneWidget);
+    expect(find.byType(LeftSidebar), findsNothing);
+    expect(
+      tester.getBottomLeft(find.byType(TopToolbar)).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.text('Seiteninhalt')).dy),
+    );
+    expect(prefs.get(UserPreferences.navbarPosition), NavbarPosition.top);
+
+    ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+    await prefs.set(UserPreferences.navbarPosition, NavbarPosition.left);
+    await _pump(
+      tester,
+      location: '/moonfin',
+      routes: [
+        GoRoute(
+          path: '/moonfin',
+          builder: (_, _) => const NavigationLayout(
+            child: Scaffold(body: Text('Seiteninhalt')),
+          ),
+        ),
+      ],
+    );
+    expect(find.byType(LeftSidebar), findsOneWidget);
+    expect(find.byType(TopToolbar), findsNothing);
+    expect(prefs.get(UserPreferences.navbarPosition), NavbarPosition.left);
+  });
 }

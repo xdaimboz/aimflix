@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../data/services/app_update_service.dart';
 import 'aimflix_update.dart';
 
-enum AimflixInstallErgebnis { gestartet, berechtigungFehlt, downloadFehler, installationFehler, abgebrochen }
+enum AimflixInstallErgebnis { gestartet, berechtigungFehlt, downloadFehler, installationFehler, abgebrochen, unklar }
 
 class AimflixInstaller {
   AimflixInstaller({
@@ -153,7 +153,7 @@ class AimflixInstaller {
             .timeout(const Duration(minutes: 5));
         return installiert == true ? AimflixInstallErgebnis.gestartet : AimflixInstallErgebnis.installationFehler;
       } on TimeoutException {
-        return AimflixInstallErgebnis.abgebrochen;
+        return AimflixInstallErgebnis.unklar;
       } on PlatformException catch (e) {
         debugPrint('aimflix-update: Installation fehlgeschlagen ($e)');
         return AimflixInstallErgebnis.installationFehler;

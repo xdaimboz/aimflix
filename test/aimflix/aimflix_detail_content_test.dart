@@ -113,6 +113,7 @@ void main() {
       final store = PreferenceStore();
       await store.init();
       prefs = UserPreferences(store);
+      await prefs.set(UserPreferences.use24HourClock, true);
       play = FocusNode();
       client = _Client();
       items = _Items();
@@ -586,6 +587,38 @@ void main() {
       expect(find.byType(NouveauDiscoverySection), findsNothing);
     });
 
+    testWidgets('Schalter für Besetzung und Crew blenden Personen gezielt aus', (tester) async {
+      const people = [
+        {'Id': 'actor', 'Name': 'Ada', 'Type': 'Actor'},
+        {'Id': 'director', 'Name': 'Bea', 'Type': 'Director'},
+        {'Id': 'writer', 'Name': 'Carl', 'Type': 'Writer'},
+      ];
+
+      await prefs.set(UserPreferences.hiddenDetailSectionsTv, 'cast');
+      await show(tester, {'People': people});
+      var section = tester.widget<NouveauPeopleSection>(find.byType(NouveauPeopleSection));
+      expect(section.actors, isEmpty);
+      expect(section.directors, hasLength(1));
+      expect(section.writers, hasLength(1));
+      expect(find.text('Ada'), findsNothing);
+      expect(find.text('Bea'), findsOneWidget);
+      expect(find.text('Carl'), findsOneWidget);
+
+      await prefs.set(UserPreferences.hiddenDetailSectionsTv, 'crew');
+      await show(tester, {'People': people});
+      section = tester.widget<NouveauPeopleSection>(find.byType(NouveauPeopleSection));
+      expect(section.actors, hasLength(1));
+      expect(section.directors, isEmpty);
+      expect(section.writers, isEmpty);
+      expect(find.text('Ada'), findsOneWidget);
+      expect(find.text('Bea'), findsNothing);
+      expect(find.text('Carl'), findsNothing);
+
+      await prefs.set(UserPreferences.hiddenDetailSectionsTv, 'cast,crew');
+      await show(tester, {'People': people});
+      expect(find.byType(NouveauPeopleSection), findsNothing);
+    });
+
     testWidgets('Film mit Abschied-Eintrag zeigt den Hinweis unter den Angaben', (tester) async {
       final liste = Completer<Map<String, String>>();
       await show(tester, film, abschiedLaden: (_) => liste.future);
@@ -626,6 +659,16 @@ void main() {
     testWidgets('fehlende Freigabe und Bewertung lassen keine Trenner übrig', (tester) async {
       await show(tester, film);
       expect(metadata(tester), ['2026', '·', '2 Std. 5 Min.', '·', 'Endet um 20:57']);
+    });
+
+    testWidgets('Endzeit folgt dem 24-Stunden-Schalter', (tester) async {
+      await prefs.set(UserPreferences.use24HourClock, false);
+      await show(tester, film);
+      expect(find.text('Endet um 8:57 PM'), findsOneWidget);
+
+      await prefs.set(UserPreferences.use24HourClock, true);
+      await show(tester, film);
+      expect(find.text('Endet um 20:57'), findsOneWidget);
     });
 
     testWidgets('Laufzeit und Endzeit folgen der ausgewählten Filmfassung', (tester) async {

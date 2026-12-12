@@ -24,6 +24,7 @@ void main() {
     repo = _Repo();
     when(() => repo.ensureInitialized()).thenAnswer((_) async {});
     when(() => repo.isAvailable).thenReturn(true);
+    when(() => repo.aimflixPruefungGescheitert).thenReturn(false);
     when(() => repo.getCurrentUser()).thenAnswer((_) async => const SeerrUser(id: 7));
   });
 
@@ -46,6 +47,15 @@ void main() {
     expect(await aimflixVerfuegbareAnfragen(repo), isEmpty);
     verify(() => repo.ensureInitialized()).called(1);
     verifyNever(() => repo.getCurrentUser());
+  });
+  test('gescheiterte Seerr-Prüfung wirft, echte Nichtverfügbarkeit liefert leere Liste', () async {
+    when(() => repo.isAvailable).thenReturn(false);
+    when(() => repo.aimflixPruefungGescheitert).thenReturn(true);
+    await expectLater(aimflixVerfuegbareAnfragen(repo), throwsStateError);
+    verifyNever(() => repo.getCurrentUser());
+
+    when(() => repo.aimflixPruefungGescheitert).thenReturn(false);
+    expect(await aimflixVerfuegbareAnfragen(repo), isEmpty);
   });
   test('Seerr-Fehler und Zeitlimit werden gemeldet und blockieren nicht', () async {
     when(() => repo.getCurrentUser()).thenThrow(StateError('offline'));

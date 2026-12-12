@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:server_core/server_core.dart';
 
+import '../data/utils/blocked_ratings.dart';
+
 class AimflixBannerTitel {
   final String id;
   final String name;
@@ -83,14 +85,17 @@ Future<AimflixBanner?> aimflixBannerLaden(
     final items = daten['items'];
     if (items is! List || items.isEmpty) return null;
     final titel = <AimflixBannerTitel>[];
+    var gueltig = false;
     for (final (index, item) in items.indexed) {
       try {
-        titel.add(AimflixBannerTitel.fromJson(item as Map<String, dynamic>));
+        final eintrag = AimflixBannerTitel.fromJson(item as Map<String, dynamic>);
+        gueltig = true;
+        if (!isRatingBlocked(eintrag.fsk)) titel.add(eintrag);
       } catch (_) {
         debugPrint('aimflix: Featured-Eintrag an Position $index ist ungültig.');
       }
     }
-    if (titel.isEmpty) return null;
+    if (!gueltig) return null;
     final ms = (daten['autoplayInterval'] as num?)?.toInt();
     return AimflixBanner(
       titel: titel,

@@ -142,17 +142,26 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
   Future<void> _downloadsAuffrischen() async {
     if (!_sichtbar || _beschaeftigt || _teilfehler) return;
     var naechster = _takt;
+    var neuLaden = false;
     final vorgang = _ladevorgang;
     _beschaeftigt = true;
     try {
-      final geladen = await _modelle[SeerrRequestFilter.processing]!.pollVisibleDownloads();
-      if (geladen && vorgang == _ladevorgang) _letzteLadung = clock.now();
+      final downloads = _modelle[SeerrRequestFilter.processing]!;
+      final geladen = await downloads.pollVisibleDownloads();
+      if (geladen && vorgang == _ladevorgang) {
+        _letzteLadung = clock.now();
+        neuLaden = downloads.downloadListeVeraltet;
+      }
     } catch (_) {
       naechster = _fehlerTakt;
     } finally {
       if (vorgang == _ladevorgang) {
         _beschaeftigt = false;
-        _planeTakt(naechster);
+        if (neuLaden) {
+          unawaited(_laden(still: true));
+        } else {
+          _planeTakt(naechster);
+        }
       }
     }
   }
@@ -169,8 +178,10 @@ class _AimflixAnfragenSeiteState extends State<AimflixAnfragenSeite> with Widget
       if (vorgang != _ladevorgang) return;
       await repo.ensureInitialized();
       if (vorgang != _ladevorgang) return;
-      zugriffVerloren = !repo.isAvailable;
-      if (zugriffVerloren) return;
+      if (!repo.isAvailable) {
+        zugriffVerloren = !repo.aimflixPruefungGescheitert;
+        return;
+      }
       final user = await repo.getCurrentUser();
       if (vorgang != _ladevorgang) return;
       final bisher = _modelle[SeerrRequestFilter.pending]?.state.currentUser;

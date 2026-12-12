@@ -31,6 +31,7 @@ class SeerrRepository {
   Future<void> _initChain = Future<void>.value();
 
   bool _isAvailable = false;
+  bool _aimflixPruefungGescheitert = false; // aimflix: Netzfehler beim Initialisieren von fehlendem Zugriff trennen.
   bool _isMoonfinMode = false;
   bool _serverReportsEnabled = false;
   Map<String, dynamic>? _cachedPublicSettings;
@@ -67,6 +68,8 @@ class SeerrRepository {
   static const _discoverSlidersCacheDurationMs = 5 * 60 * 1000;
 
   bool get isAvailable => _isAvailable;
+  // aimflix: True, wenn die letzte Initialisierung an einer Ausnahme scheiterte.
+  bool get aimflixPruefungGescheitert => _aimflixPruefungGescheitert;
   bool get isMoonfinMode => _isMoonfinMode;
 
   /// Whether the server has Seerr configured and enabled, regardless of whether
@@ -107,6 +110,7 @@ class SeerrRepository {
       _httpClient?.close();
       _httpClient = null;
       _isAvailable = false;
+      _aimflixPruefungGescheitert = false; // aimflix:
       _invalidateSessionCache();
     }
 
@@ -115,6 +119,7 @@ class SeerrRepository {
       _httpClient?.close();
       _httpClient = null;
       _isAvailable = false;
+      _aimflixPruefungGescheitert = false; // aimflix:
       _invalidateSessionCache();
     }
 
@@ -137,6 +142,7 @@ class SeerrRepository {
       return;
     }
     _lastInitAttemptMs = now;
+    _aimflixPruefungGescheitert = false; // aimflix:
 
     try {
       if (currentUserId == null) {
@@ -152,6 +158,7 @@ class SeerrRepository {
       _initialized = true;
     } catch (_) {
       _isAvailable = false;
+      _aimflixPruefungGescheitert = true; // aimflix:
       _initialized = true;
     }
   }
@@ -169,9 +176,11 @@ class SeerrRepository {
         final status = await _httpClient!.getMoonfinStatus();
         _isAvailable = status.authenticated;
         _serverReportsEnabled = status.enabled;
+        _aimflixPruefungGescheitert = false; // aimflix:
       } catch (_) {
         _isAvailable = false;
         _serverReportsEnabled = false;
+        _aimflixPruefungGescheitert = true; // aimflix:
       }
       return;
     }
@@ -182,6 +191,7 @@ class SeerrRepository {
     );
     if (proxyConfig == null) {
       _isAvailable = false;
+      _aimflixPruefungGescheitert = false; // aimflix:
       return;
     }
 
@@ -192,9 +202,11 @@ class SeerrRepository {
       final status = await _httpClient!.getMoonfinStatus();
       _isAvailable = status.authenticated;
       _serverReportsEnabled = status.enabled;
+      _aimflixPruefungGescheitert = false; // aimflix:
     } catch (_) {
       _isAvailable = false;
       _serverReportsEnabled = false;
+      _aimflixPruefungGescheitert = true; // aimflix:
     }
   }
 
@@ -305,6 +317,7 @@ class SeerrRepository {
     } else {
       _isAvailable = false;
     }
+    _aimflixPruefungGescheitert = false; // aimflix:
 
     return status;
   }
@@ -391,6 +404,7 @@ class SeerrRepository {
         await _store.setBool(_lastConnectionSuccessKey, true);
         _isMoonfinMode = true;
         _isAvailable = true;
+        _aimflixPruefungGescheitert = false; // aimflix:
         _serverReportsEnabled = true;
         _invalidateSessionCache();
         return true;
@@ -443,6 +457,7 @@ class SeerrRepository {
     await _store.setBool(_lastConnectionSuccessKey, true);
     _isMoonfinMode = true;
     _isAvailable = true;
+    _aimflixPruefungGescheitert = false; // aimflix:
     _serverReportsEnabled = true;
     _invalidateSessionCache();
 
@@ -465,6 +480,7 @@ class SeerrRepository {
 
     _isMoonfinMode = true;
     _isAvailable = false;
+    _aimflixPruefungGescheitert = false; // aimflix:
     _invalidateSessionCache();
   }
 

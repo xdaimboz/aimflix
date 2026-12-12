@@ -14,6 +14,14 @@ Future<String?> aimflixEnsureServer(
   for (final server in repo.servers) {
     if (normalizeServerBaseUrl(server.address) == ziel) return server.id;
   }
+  final bekannt = {for (final server in repo.servers) server.id};
   final neu = await repo.addServer(ziel);
-  return neu?.id;
+  if (neu == null) return null;
+  if (ziel.startsWith('https://') &&
+      !normalizeServerBaseUrl(neu.address).startsWith('https://')) {
+    // Nur einen eben angelegten Eintrag entfernen; ein gespeicherter behält seine Anmeldung.
+    if (!bekannt.contains(neu.id)) await repo.deleteServer(neu.id);
+    return null;
+  }
+  return neu.id;
 }

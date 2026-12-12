@@ -231,7 +231,11 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
       final remaining =
           runtime - (position.isNegative ? Duration.zero : position);
       if (remaining > Duration.zero) {
-        parts.add(_EndetUm(remaining: remaining, now: widget.now));
+        parts.add(_EndetUm(
+          remaining: remaining,
+          now: widget.now,
+          use24Hour: widget.prefs.get(UserPreferences.use24HourClock),
+        ));
       }
     }
     if (parts.isEmpty) return const SizedBox.shrink();
@@ -597,8 +601,13 @@ class _Aktionsrahmen extends CustomPainter {
 class _EndetUm extends StatefulWidget {
   final Duration remaining;
   final DateTime Function() now;
+  final bool use24Hour;
 
-  const _EndetUm({required this.remaining, required this.now});
+  const _EndetUm({
+    required this.remaining,
+    required this.now,
+    required this.use24Hour,
+  });
 
   @override
   State<_EndetUm> createState() => _EndetUmState();
@@ -653,7 +662,10 @@ class _EndetUmState extends State<_EndetUm> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final end = formatClockTime(widget.now().add(widget.remaining), use24Hour: true);
+    final end = formatClockTime(
+      widget.now().add(widget.remaining),
+      use24Hour: widget.use24Hour,
+    );
     return Text(AppLocalizations.of(context).endsAt(end));
   }
 }

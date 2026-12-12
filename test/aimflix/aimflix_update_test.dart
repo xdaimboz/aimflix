@@ -305,6 +305,7 @@ void main() {
     (AimflixInstallErgebnis.downloadFehler, 'Download fehlgeschlagen'),
     (AimflixInstallErgebnis.installationFehler, 'Android hat das Update nicht installiert.'),
     (AimflixInstallErgebnis.abgebrochen, 'Update abgebrochen.'),
+    (AimflixInstallErgebnis.unklar, 'Keine Rückmeldung von Android. Startet das Update nicht, bitte noch einmal versuchen.'),
   ]) {
     testWidgets('Nach $ergebnis hat Jetzt aktualisieren den Fokus', (tester) async {
       final installer = _Installer();

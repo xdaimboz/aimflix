@@ -348,6 +348,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         AimflixInstallErgebnis.berechtigungFehlt => 'Erlaube aimflix „Unbekannte Apps installieren“ und versuch es erneut.',
         AimflixInstallErgebnis.installationFehler => 'Android hat das Update nicht installiert.',
         AimflixInstallErgebnis.abgebrochen => 'Update abgebrochen.',
+        AimflixInstallErgebnis.unklar => 'Keine Rückmeldung von Android. Startet das Update nicht, bitte noch einmal versuchen.',
         _ => 'Download fehlgeschlagen – versuch es später noch einmal.',
       };
     });

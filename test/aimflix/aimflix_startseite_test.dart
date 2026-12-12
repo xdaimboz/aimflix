@@ -206,17 +206,25 @@ void main() {
       expect(reihenAufrufe, 2);
     });
 
-    test('Nach leerem oder ausgefallenem Banner drosseln erfolgreiche Reihen nicht', () async {
-      for (final leer in [null, const AimflixBanner(titel: [], autoplay: false)]) {
-        final vorher = reihenAufrufe;
-        await start.laden(
-          erzwingen: true, nochAktuell: () => true,
-          ladeBanner: () async => leer, ladeReihen: () async => daten,
-        );
-        expect(start.banner.value, same(banner));
-        await laden();
-        expect(reihenAufrufe, vorher + 1);
-      }
+    test('Ausgefallenes Banner behält das alte und drosselt nicht, leeres Banner leert und drosselt', () async {
+      final vorher = reihenAufrufe;
+      await start.laden(
+        erzwingen: true, nochAktuell: () => true,
+        ladeBanner: () async => null, ladeReihen: () async => daten,
+      );
+      expect(start.banner.value, same(banner));
+      await laden();
+      expect(reihenAufrufe, vorher + 1);
+
+      await start.laden(
+        erzwingen: true, nochAktuell: () => true,
+        ladeBanner: () async => const AimflixBanner(titel: [], autoplay: false),
+        ladeReihen: () async => daten,
+      );
+      expect(start.banner.value, isNull);
+      final nachLeer = reihenAufrufe;
+      await laden();
+      expect(reihenAufrufe, nachLeer);
     });
 
     test('Gesehen und Favorit ändern nur den betroffenen Titel ohne Reihenabruf', () async {

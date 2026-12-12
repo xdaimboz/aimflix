@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../aimflix/aimflix_config.dart' show aimflixThemeAktiv; // aimflix: Seitenleiste im aimflix-Theme auf oben korrigieren.
 import '../../preference/preference_constants.dart';
 import '../../preference/user_preferences.dart';
 import '../../util/platform_detection.dart';
@@ -38,6 +39,10 @@ class NavigationLayout extends StatefulWidget {
 
   static NavbarPosition sanitizeNavbarPosition(NavbarPosition position) {
     if (position == NavbarPosition.bottom && !allowBottomNavbar) {
+      return NavbarPosition.top;
+    }
+    // aimflix: Im aimflix-Theme gibt es keine Seitenleiste; auf oben korrigieren.
+    if (aimflixThemeAktiv && position == NavbarPosition.left) {
       return NavbarPosition.top;
     }
     return position;

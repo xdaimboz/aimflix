@@ -188,9 +188,12 @@ class AimflixDetailAbschnitteState extends State<AimflixDetailAbschnitte> {
     final item = _vm.item;
     if (item == null) return const SizedBox.shrink();
     final visibility = DetailSectionVisibility.of(widget.prefs);
-    final actors = _vm.actors;
-    final directors = _vm.directors;
-    final writers = _vm.writers;
+    final actors = visibility.shows(DetailSection.cast)
+        ? _vm.actors
+        : const <Map<String, dynamic>>[];
+    final showCrew = visibility.shows(DetailSection.crew);
+    final directors = showCrew ? _vm.directors : const <Map<String, dynamic>>[];
+    final writers = showCrew ? _vm.writers : const <Map<String, dynamic>>[];
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final siblings = _siblingsFor(item);

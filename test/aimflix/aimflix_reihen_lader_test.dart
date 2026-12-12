@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moonfin/aimflix/aimflix_featured.dart';
 import 'package:moonfin/aimflix/aimflix_reihen.dart';
 import 'package:moonfin/aimflix/aimflix_reihen_lader.dart';
 import 'package:moonfin/data/models/home_row.dart';
@@ -183,5 +184,45 @@ void main() {
     final teilweise = await lader.laden();
     expect(teilweise.vollstaendig, isFalse);
     expect(teilweise.kacheln.where((k) => k.marke == 'Disney').single.sammlungId, 'zweite');
+  });
+
+  test('Leeres Banner leert ein altes Banner, null behält es', () async {
+    const alt = AimflixBanner(
+      titel: [AimflixBannerTitel(id: 'a', name: 'Erster Film')],
+      autoplay: false,
+    );
+    const daten = AimflixStartDaten(reihen: [], kacheln: []);
+    var reihenAufrufe = 0;
+    final start = AimflixStartSpeicher((_) {}, () {});
+    addTearDown(start.dispose);
+    start.wechsleSitzung('server|user');
+
+    Future<void> laden(AimflixBanner? banner, {bool erzwingen = false}) => start.laden(
+      erzwingen: erzwingen,
+      nochAktuell: () => true,
+      ladeBanner: () async => banner,
+      ladeReihen: () async {
+        reihenAufrufe++;
+        return daten;
+      },
+    );
+
+    await laden(alt);
+    expect(start.banner.value, same(alt));
+    expect(reihenAufrufe, 1);
+
+    await laden(null, erzwingen: true);
+    expect(start.banner.value, same(alt));
+    expect(reihenAufrufe, 2);
+
+    // Nach null greift die 10-Minuten-Drossel nicht.
+    await laden(const AimflixBanner(titel: [], autoplay: false));
+    expect(start.banner.value, isNull);
+    expect(reihenAufrufe, 3);
+
+    // Ein leeres Banner zählt als Erfolg und drosselt den nächsten sanften Abruf.
+    await laden(alt);
+    expect(start.banner.value, isNull);
+    expect(reihenAufrufe, 3);
   });
 }

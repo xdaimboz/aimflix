@@ -246,7 +246,7 @@ void main() {
         zone, dauer == const Duration(minutes: 5) ? Duration.zero : dauer, callback,
       ),
     ));
-    expect(ergebnis, AimflixInstallErgebnis.abgebrochen);
+    expect(ergebnis, AimflixInstallErgebnis.unklar);
     expect(await datei.exists(), isFalse);
     kanalAntwort!.complete(true);
   });

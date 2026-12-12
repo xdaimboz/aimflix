@@ -140,8 +140,8 @@ class AimflixStartSpeicher {
     try {
       final geladen = await Future.wait<bool>([
         ladeBanner().then((neu) {
-          if (neu == null || neu.titel.isEmpty || !aktuell()) return false;
-          banner.value = neu;
+          if (neu == null || !aktuell()) return false;
+          banner.value = neu.titel.isEmpty ? null : neu;
           return true;
         }),
         ladeReihen().then((daten) {

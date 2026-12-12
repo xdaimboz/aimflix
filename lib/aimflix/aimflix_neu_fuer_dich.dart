@@ -6,7 +6,12 @@ import '../data/repositories/seerr_repository.dart';
 Future<List<String>> aimflixVerfuegbareAnfragen(SeerrRepository repo) async {
   Future<List<String>> laden() async {
     await repo.ensureInitialized();
-    if (!repo.isAvailable) return [];
+    if (!repo.isAvailable) {
+      if (repo.aimflixPruefungGescheitert) {
+        throw StateError('Seerr-Prüfung fehlgeschlagen');
+      }
+      return [];
+    }
     final user = await repo.getCurrentUser();
     final antwort = await repo.getRequests(
       filter: 'available', requestedBy: user.id, sort: 'modified', limit: 20,

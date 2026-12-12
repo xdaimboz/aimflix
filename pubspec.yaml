@@ -1,7 +1,7 @@
 name: moonfin
 description: "Moonfin - Jellyfin & Emby media client for mobile, tablet, and desktop"
 publish_to: 'none'
-version: 1.2.3+10203
+version: 1.2.4+10204
 
 moonfin:
   beta: false
