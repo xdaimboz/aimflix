@@ -92,6 +92,7 @@ void main() {
       versionshinweise = await aimflixNeuLaden();
       expect(versionshinweise['1.2.0'], isNotEmpty);
       expect(versionshinweise['1.2.2'], hasLength(4)); // 1.1 springt direkt auf 1.2.2
+      expect(versionshinweise['1.3.0'], hasLength(7));
     });
     for (final angebot in [false, true]) {
       testWidgets(angebot ? 'Update-Dialog hat Vorrang' : 'Neuigkeiten warten im Player auf Home', (tester) async {

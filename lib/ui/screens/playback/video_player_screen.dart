@@ -23,8 +23,11 @@ import 'package:volume_controller/volume_controller.dart';
 import 'package:window_manager/window_manager.dart';
 
 // aimflix: Den OSD-Verlauf passend zum aktiven Theme auswählen.
+import '../../../aimflix/aimflix_naechste_folge.dart'; // aimflix: Folgekarte
+import '../../../aimflix/aimflix_noch_da.dart'; // aimflix: Wiedergabepause
 import '../../../aimflix/aimflix_player.dart';
 import '../../../aimflix/aimflix_theme.dart' show aimflixThemeAktiv;
+import '../../../aimflix/aimflix_ueberspringen.dart'; // aimflix: Überspringen
 import '../../../data/utils/chapter_markers.dart';
 import '../../../data/utils/episode_cast_utils.dart';
 import '../../../data/utils/server_trickplay.dart';
@@ -2836,7 +2839,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
     final pendingItem = _queue.currentItem;
     _manager.pause();
-    final shouldContinue = await StillWatchingDialog.show(context);
+    final shouldContinue = await (aimflixThemeAktiv ? aimflixNochDaZeigen(context) : StillWatchingDialog.show(context)); // aimflix: Schaust du noch?
     if (!mounted) return false;
     // A group or remote can move the queue while the prompt is up. Stop still
     // stops then, but only the episode it asked about counts as finished.
@@ -4498,6 +4501,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       if (_isOsdLocked && !hideOsdForPreroll)
                         _buildLockedOverlay(),
                       if (_isSkipSegmentButtonVisible)
+                        aimflixThemeAktiv // aimflix: nur Mediensegmente
+                            ? AimflixUeberspringenKnopf( // aimflix: TV-Knopf
+                                segment: _skipSegment!, // aimflix: Beschriftung
+                                onSkip: _skipCurrentSegment, // aimflix: Sprung
+                                focusNode: _tvSkipSegmentFocus, // aimflix: OK
+                                bottomInset: (_bottomOverlayHeight ?? // aimflix: OSD
+                                    TrickplayPreviewLayout.verticalTravelBottomMargin) + // aimflix: wie bisher
+                                    AppSpacing.spaceXs, // aimflix: Abstand
+                              ) // aimflix: Knopf
+                            : // aimflix: Moonfin
                         SkipSegmentOverlay(
                           segment: _skipSegment!,
                           onSkip: _skipCurrentSegment,
@@ -4538,6 +4551,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                                   : 24),
                         ),
                       if (_showNextUp && _nextUpItem != null)
+                        aimflixThemeAktiv // aimflix: nur echte Nachfolger
+                            ? AimflixNaechsteFolgeKarte( // aimflix: Folgekarte
+                                nextItem: _nextUpItem!, // aimflix: Folgendaten
+                                imageUrl: _nextUpItem!.primaryImageTag != null && // aimflix: Vorschaubild
+                                    _prefs.get(UserPreferences.nextUpBehavior) != NextUpBehavior.minimal // aimflix: Minimalmodus
+                                    ? _clientForItem(_nextUpItem!).imageApi.getPrimaryImageUrl( // aimflix: wie bisher
+                                        _nextUpItem!.id, // aimflix: Bildquelle
+                                        maxWidth: 400, // aimflix: Kartenbreite
+                                        tag: _nextUpItem!.primaryImageTag, // aimflix: Bildstand
+                                      ) // aimflix: Bild
+                                    : null, // aimflix: ohne Bild
+                                timeoutMs: _prefs.get(UserPreferences.nextUpTimeout), // aimflix: Wartezeit
+                                onPlayNext: _handleNextUpPlay, // aimflix: Start
+                                onDismiss: _handleNextUpDismiss, // aimflix: Abspann weiterlaufen lassen
+                                onTimeout: _prefs.get(UserPreferences.autoplayNextEpisode) ? _handleNextUpPlay : null, // aimflix: Autoplay
+                                focusNode: _tvNextUpPlayFocus, // aimflix: links
+                                dismissFocusNode: _tvNextUpDismissFocus, // aimflix: rechts
+                              ) // aimflix: Folgekarte
+                            : // aimflix: Moonfin
                         NextUpOverlay(
                           nextItem: _nextUpItem!,
                           isMinimal:

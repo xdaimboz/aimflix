@@ -33,5 +33,14 @@
     "Fertige Downloads wandern auf der Anfragen-Seite von selbst in den Verlauf.",
     "Die Schalter für Besetzung und Crew wirken jetzt auch auf der Filmseite.",
     "„Endet um“ auf der Filmseite folgt dem 24-Stunden-Schalter."
+  ],
+  "1.3.0": [
+    "Intro, Rückblick und Vorschau überspringst du jetzt mit einem Knopf.",
+    "Beginnt der Abspann, kommt gleich die nächste Folge.",
+    "Nach drei Folgen am Stück fragt aimflix, ob du noch schaust.",
+    "Die Sprachsuche zeigt, wann sie zuhört.",
+    "Nach einer Stunde ohne Bedienung schließt sich aimflix, damit der Fernseher schlafen kann.",
+    "Das Banner blendet weich zum nächsten Titel über und zeigt nur Titel, die deine Altersfreigabe erlaubt.",
+    "„Neu für dich“ und die Anfragen-Seite bleiben stehen, wenn das WLAN kurz wegfällt."
   ]
 }

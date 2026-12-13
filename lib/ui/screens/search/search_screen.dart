@@ -10,6 +10,8 @@ import 'package:moonfin_design/moonfin_design.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:server_core/server_core.dart';
 
+import '../../../aimflix/aimflix_sprachsuche.dart'; // aimflix: Zuhören und stilles Ende
+import '../../../aimflix/aimflix_theme.dart' show aimflixThemeAktiv; // aimflix: Theme
 import '../../../data/models/aggregated_item.dart';
 import '../../../data/offline/connectivity_aware_media_server_client.dart';
 import '../../../data/repositories/multi_server_repository.dart';
@@ -43,6 +45,7 @@ import '../../widgets/media_badge.dart';
 import '../../widgets/media_card.dart';
 import '../../widgets/merged_copy_picker.dart';
 import '../../widgets/navigation_layout.dart';
+import '../../widgets/top_toolbar.dart' show TopToolbar; // aimflix: Leistenhöhe
 import '../../widgets/focus/context_menu_sheet.dart';
 import '../../widgets/focus/request_initial_focus.dart';
 import '../../widgets/sliding_pill_tabs.dart';
@@ -91,6 +94,9 @@ class _SearchScreenState extends State<SearchScreen>
   // Vertical focus model: search field, then the tabs pill. Rebuilt each build.
   final _coordinator = RowFocusCoordinator();
   final _voiceController = VoiceSearchController();
+  bool _aimflixWarAmZuhoeren = false; // aimflix: Zustandswechsel
+  bool _aimflixErgebnisKam = false; // aimflix: endgültiger Text
+  bool _aimflixFehlerKam = false; // aimflix: bereits gemeldet
   late final SearchViewModel _vm;
   late final SearchRepository _searchRepository;
   late final RecentSearchesStore _recentSearchesStore;
@@ -342,6 +348,18 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   void _onVoiceControllerChanged() {
+    if (aimflixThemeAktiv && mounted) { // aimflix: Ende ohne Rückmeldung
+      final vorher = _aimflixWarAmZuhoeren; // aimflix: vor dem Wechsel
+      _aimflixWarAmZuhoeren = _voiceController.isListening; // aimflix: neuer Stand
+      if (aimflixStillesEnde( // aimflix: nur beim Übergang
+        warAmZuhoeren: vorher, // aimflix: vorher
+        hoertZu: _voiceController.isListening, // aimflix: jetzt
+        ergebnisKam: _aimflixErgebnisKam, // aimflix: Ergebnis
+        fehlerKam: _aimflixFehlerKam || _voiceController.lastErrorCode != null, // aimflix: Code kommt vor onError
+      )) { // aimflix: Fokus zurück ans Mikrofon
+        _showVoiceSearchError('Nichts verstanden – noch einmal versuchen'); // aimflix: stilles Ende
+      } // aimflix: Meldung
+    } // aimflix: Sprachsuche
     if (mounted) setState(() {});
   }
 
@@ -553,6 +571,7 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   void _applyVoiceSearchResult(String result, {required bool isFinal}) {
+    if (aimflixThemeAktiv && (isFinal || result.trim().isNotEmpty)) _aimflixErgebnisKam = true; // aimflix: auch ein Zwischenergebnis zählt
     final query = result.trim();
     _searchController.text = query;
     _searchController.selection = TextSelection.collapsed(offset: query.length);
@@ -635,12 +654,17 @@ class _SearchScreenState extends State<SearchScreen>
     final l10n = AppLocalizations.of(context);
 
     if (_voiceController.isListening) {
+      if (aimflixThemeAktiv) _aimflixErgebnisKam = true; // aimflix: bewusster Abbruch ist kein stilles Ende
       await _voiceController.stopListening();
       return;
     }
 
     FocusManager.instance.primaryFocus?.unfocus();
 
+    if (aimflixThemeAktiv) { // aimflix: neuer Versuch
+      _aimflixErgebnisKam = false; // aimflix: noch kein Text
+      _aimflixFehlerKam = false; // aimflix: noch kein Fehler
+    } // aimflix: zurückgesetzt
     final startResult = await _voiceController.startListening(
       localeCode: _voiceLocaleCode(context),
       onText: (text, {required isFinal}) {
@@ -716,6 +740,7 @@ class _SearchScreenState extends State<SearchScreen>
     bool showSettingsAction = false,
   }) async {
     if (!mounted) return;
+    if (aimflixThemeAktiv) _aimflixFehlerKam = true; // aimflix: keine zweite Meldung
     _restoreFocusAfterVoiceFailure();
 
     final messenger = ScaffoldMessenger.of(context);
@@ -885,7 +910,7 @@ class _SearchScreenState extends State<SearchScreen>
     final isInitializing = _voiceController.isInitializing;
     final size = PlatformDetection.isTV ? 52.0 : 40.0;
     final backgroundColor = isListening
-        ? const Color(0xFF8B1A1A)
+        ? (aimflixThemeAktiv ? const Color(0xFFE50914) : const Color(0xFF8B1A1A)) // aimflix: aktives Mikrofon
         : (hasFocus ? AppColorScheme.buttonFocused : Colors.transparent);
     final iconColor = isListening
         ? AppColorScheme.onAccent
@@ -929,7 +954,7 @@ class _SearchScreenState extends State<SearchScreen>
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
-          if (isListening && !MediaQuery.disableAnimationsOf(context))
+          if (isListening && !aimflixThemeAktiv && !MediaQuery.disableAnimationsOf(context)) // aimflix: Punkt unter dem Suchfeld pulsiert
             _ListeningPulse(size: size),
           button,
         ],
@@ -951,7 +976,7 @@ class _SearchScreenState extends State<SearchScreen>
         ? AppColorScheme.accent
         : AppColorScheme.onSurface.withValues(alpha: 0.7);
     final searchFontSize = PlatformDetection.isTV ? 22.0 : 16.0;
-    final searchHeight = PlatformDetection.isTV ? 64.0 : 52.0;
+    final searchHeight = PlatformDetection.isTV ? (aimflixThemeAktiv ? 66.0 : 64.0) : 52.0; // aimflix: 3 px Fokusrahmen je Seite
     final searchIcon = Icon(
       Icons.search,
       color: searchIconColor,
@@ -987,6 +1012,9 @@ class _SearchScreenState extends State<SearchScreen>
           child: Column(
             children: [
               const SizedBox(height: 30),
+              if (aimflixThemeAktiv && !NavigationLayout.usesBottomNavbar) // aimflix: Platz für Leiste und Puls
+                SizedBox(height: TopToolbar.baseHeightFor(context)) // aimflix: Musikleiste bereits berücksichtigt
+              else // aimflix: Moonfin
               if (topbar || !PlatformDetection.isTV)
                 const SizedBox(height: 50),
               Center(
@@ -1098,6 +1126,8 @@ class _SearchScreenState extends State<SearchScreen>
                   ),
                 ),
               ),
+              if (aimflixThemeAktiv && _voiceController.isListening) // aimflix: unter dem Suchfeld
+                const AimflixZuhoerHinweis(), // aimflix: Zuhören
               Expanded(child: _buildBody()),
             ],
           ),

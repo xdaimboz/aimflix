@@ -38,6 +38,14 @@ void main() {
     expect(prefs.get(UserPreferences.homeRowInfoOverlay), isFalse);
     expect(prefs.containsPreference(UserPreferences.homeRowsStyle), isTrue);
     expect(prefs.get(UserPreferences.homeRowsStyle), HomeRowsStyle.v1);
+    expect(
+      prefs.get(UserPreferences.mediaSegmentActions),
+      'intro:askToSkip,outro:askToSkip,recap:askToSkip,preview:askToSkip',
+    );
+    expect(prefs.get(UserPreferences.replaceSkipOutroWithNextUp), isTrue);
+    expect(prefs.get(UserPreferences.stillWatchingBehavior),
+        StillWatchingBehavior.medium);
+    expect(prefs.get(UserPreferences.sleepAfterIdle), 60);
   });
 
   test('TV-Vorgabe lässt Kapitel, Folgen, Untertitel und Audio sichtbar', () async {
@@ -77,12 +85,43 @@ void main() {
     await prefs.set(UserPreferences.homeRowInfoOverlay, true);
     await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.carousel);
     await prefs.set(UserPreferences.hiddenOsdButtonsTv, '');
+    const segmente = 'intro:askToSkip,outro:askToSkip';
+    await prefs.set(UserPreferences.mediaSegmentActions, segmente);
+    await prefs.set(UserPreferences.replaceSkipOutroWithNextUp, false);
+    await prefs.set(UserPreferences.stillWatchingBehavior,
+        StillWatchingBehavior.disabled);
+    await prefs.set(UserPreferences.sleepAfterIdle, 0);
     await aimflixVorgabenSetzen(UserPreferences(store));
     expect(prefs.get(UserPreferences.customThemeId), '');
     expect(prefs.get(UserPreferences.use24HourClock), isFalse);
     expect(prefs.get(UserPreferences.homeRowInfoOverlay), isTrue);
     expect(prefs.get(UserPreferences.homeRowsStyle), HomeRowsStyle.carousel);
     expect(prefs.get(UserPreferences.hiddenOsdButtonsTv), '');
+    expect(prefs.get(UserPreferences.mediaSegmentActions), segmente);
+    expect(prefs.get(UserPreferences.replaceSkipOutroWithNextUp), isFalse);
+    expect(prefs.get(UserPreferences.stillWatchingBehavior),
+        StillWatchingBehavior.disabled);
+    expect(prefs.get(UserPreferences.sleepAfterIdle), 0);
+  });
+
+  test('Schoner-Auswahl ohne Moonfin-Verläufe und Figur', () {
+    expect(aimflixSchonerHintergruende, [
+      ScreensaverBackdrop.library,
+      ScreensaverBackdrop.black,
+    ]);
+    expect(aimflixSchonerBausteine, [
+      ScreensaverComponent.none,
+      ScreensaverComponent.moonfinLogo,
+      ScreensaverComponent.clock,
+    ]);
+    final seite = File('lib/ui/screens/settings/screensaver_settings_screen.dart')
+        .readAsStringSync();
+    expect(seite, contains(
+      'values: aimflixThemeAktiv ? aimflixSchonerHintergruende : null',
+    ));
+    expect(seite, contains(
+      'values: aimflixThemeAktiv ? aimflixSchonerBausteine : null',
+    ));
   });
 
   test('zweites Profil bekommt eigene Vorgaben nach der Migration', () async {

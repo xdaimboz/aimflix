@@ -4,6 +4,8 @@ import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 import 'package:server_core/server_core.dart';
 
+import '../../../aimflix/aimflix_theme.dart' show aimflixThemeAktiv; // aimflix: Theme
+import '../../../aimflix/aimflix_vorgaben.dart'; // aimflix: Schoner-Auswahl
 import '../../../l10n/app_localizations.dart';
 import '../../../preference/preference_constants.dart';
 import '../../../preference/user_preferences.dart';
@@ -260,6 +262,7 @@ class _ScreensaverSettingsScreenState extends State<ScreensaverSettingsScreen> {
               adaptiveListSection(
                 children: [
                   EnumPreferenceTile<ScreensaverBackdrop>(
+                    values: aimflixThemeAktiv ? aimflixSchonerHintergruende : null, // aimflix: Bibliothek und Schwarz
                     preference: UserPreferences.screensaverBackdrop,
                     title: l10n.screensaverBackdrop,
                     icon: Icons.auto_awesome,
@@ -279,6 +282,7 @@ class _ScreensaverSettingsScreenState extends State<ScreensaverSettingsScreen> {
                     },
                   ),
                   EnumPreferenceTile<ScreensaverComponent>(
+                    values: aimflixThemeAktiv ? aimflixSchonerBausteine : null, // aimflix: ohne Figur
                     preference: UserPreferences.screensaverComponent,
                     title: l10n.screensaverAdditionalComponent,
                     icon: Icons.widgets_outlined,
