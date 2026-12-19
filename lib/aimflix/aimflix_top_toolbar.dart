@@ -98,7 +98,7 @@ extension on _TopToolbarState {
             final forward = key.isRightKey ==
                 (Directionality.of(context) == TextDirection.ltr);
             final current = FocusManager.instance.primaryFocus;
-            if (forward && current != _settingsFocus) current?.nextFocus();
+            if (forward && current != _meldenFocus) current?.nextFocus();
             if (!forward && current != _homeFocus) current?.previousFocus();
             return KeyEventResult.handled;
           },
@@ -291,6 +291,13 @@ extension on _TopToolbarState {
             await SettingsPanel.open(context, const SettingsSidePanel());
             if (mounted) _settingsFocus.requestFocus();
           },
+        ),
+        _AimflixButton(
+          label: aimflixMeldenTitel,
+          order: searchOrder + 3,
+          icon: Icons.flag_outlined,
+          focusNode: _meldenFocus,
+          onPressed: () => zeigeAimflixMeldenDialog(context),
         ),
         const SizedBox(width: 8),
         _buildClock(),

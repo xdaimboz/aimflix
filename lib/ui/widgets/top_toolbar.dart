@@ -54,6 +54,7 @@ import '../../util/focus/input_mode_tracker.dart';
 import '../navigation/app_router.dart';
 import 'adaptive/sf_symbol.dart';
 import 'user_avatar_image.dart';
+import '../../aimflix/aimflix_melden.dart'; // aimflix: Meldefenster aus dem Leisten-Part öffnen
 import '../../aimflix/aimflix_theme.dart'; // aimflix: Leiste nach aktivem Theme wählen.
 
 part '../../aimflix/aimflix_top_toolbar.dart'; // aimflix: Eigenes Layout getrennt halten.
@@ -126,6 +127,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   final _avatarFocus = FocusNode();
   final _homeFocus = FocusNode(debugLabel: 'TopToolbarHome');
   final _settingsFocus = FocusNode(debugLabel: 'TopToolbarSettings');
+  final _meldenFocus = FocusNode(debugLabel: 'aimflix_melden'); // aimflix: rechtes Ende der Leiste
   final _serverMessagesFocus = FocusNode(
     debugLabel: 'TopToolbarServerMessages',
   );
@@ -258,6 +260,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     _avatarFocus.dispose();
     _homeFocus.dispose();
     _settingsFocus.dispose();
+    _meldenFocus.dispose(); // aimflix: Problem melden
     _serverMessagesFocus.dispose();
     _friendsFocus.dispose();
     _inlineLibrariesTriggerFocus.dispose();

@@ -49,6 +49,13 @@ class _AboutCategoryScreen extends StatelessWidget {
               ),
               if (AppDistribution.supportsInAppUpdates)
                 const _CheckForUpdatesTile(),
+              // aimflix: Meldungen an die gemeinsame Ablage mit dem Web schicken.
+              if (aimflixThemeAktiv)
+                _TvSettingsListTile(
+                  leading: const Icon(Icons.flag_outlined),
+                  title: const Text(aimflixMeldenTitel),
+                  onTap: () => zeigeAimflixMeldenDialog(context),
+                ),
               // aimflix: Quellcode und Issue-Tracker gehören zum Fork.
               if (kAimflix) ...[
                 aimflixLink(Icons.code, l10n.sourceCode, aimflixRepoUrl(), aimflixRepoUrl()),

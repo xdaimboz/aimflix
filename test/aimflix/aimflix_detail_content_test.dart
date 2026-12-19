@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:custom_tv_text_field/custom_tv_text_field.dart' show CustomTVTextField;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,6 +71,10 @@ class _RahmenCanvas extends Mock implements Canvas {
 }
 
 void main() {
+  test('aimflix blendet Moonfins Seerr-„Problem melden“ auf der Detailseite aus', () {
+    final code = File('lib/ui/screens/detail/item_detail_screen.dart').readAsStringSync().replaceAll('\r\n', '\n');
+    expect(code, contains('seerr.canReportIssue &&\n          !aimflixThemeAktiv &&'));
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('der aimflix-Zweig vor den Moonfin-Stilen lässt Quick Look durch', () {
@@ -771,6 +776,45 @@ void main() {
         expect(widget.overflow, TextOverflow.ellipsis);
       }
     });
+
+    for (final (typ, titel) in [
+      ('Movie', 'Der Aufbruch'),
+      ('Series', 'Der Aufbruch'),
+      ('Season', 'Heimkehr – Staffel 1'),
+      ('Episode', 'Heimkehr – S01E02 – Der Aufbruch'),
+      ('Video', null),
+      ('MusicVideo', null),
+    ]) {
+      testWidgets('Problem melden auf der Detailseite für $typ', (tester) async {
+        if (typ == 'Series') {
+          when(() => items.getEpisodes('film', fields: any<String>(named: 'fields')))
+              .thenAnswer((_) async => <String, dynamic>{'Items': []});
+        }
+        await show(tester, {
+          'Type': typ,
+          if (typ == 'Season' || typ == 'Episode') 'SeriesName': 'Heimkehr',
+          if (typ == 'Season') 'Name': 'Staffel 1',
+          if (typ == 'Episode') ...{'ParentIndexNumber': 1, 'IndexNumber': 2},
+        });
+        final flagge = find.byIcon(Icons.flag_outlined);
+        if (titel == null) {
+          expect(flagge, findsNothing);
+          return;
+        }
+        final fokus = Focus.of(tester.element(flagge));
+        fokus.requestFocus();
+        await tester.pumpAndSettle();
+        expect(fokus.hasPrimaryFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await tester.pumpAndSettle();
+        expect(find.text('Deine Meldungen'), findsOneWidget);
+        final feld = tester.widget<CustomTVTextField>(find.byType(CustomTVTextField).first);
+        expect(feld.controller.text, titel);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(fokus.hasPrimaryFocus, isTrue);
+      });
+    }
 
     testWidgets('Abspielen erhält den Startfokus', (tester) async {
       await show(tester, {});

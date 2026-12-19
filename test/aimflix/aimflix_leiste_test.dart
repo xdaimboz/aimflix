@@ -650,6 +650,7 @@ void main() {
       find.byIcon(Icons.search_rounded),
       find.byType(UserAvatarImage),
       find.byIcon(Icons.settings_rounded),
+      find.byIcon(Icons.flag_outlined),
       find.textContaining(RegExp(r'^\d{2}:\d{2}$')),
     ];
     for (var i = 1; i < points.length; i++) {
@@ -810,6 +811,7 @@ void main() {
       search,
       find.byType(UserAvatarImage),
       find.byIcon(Icons.settings_rounded),
+      find.byIcon(Icons.flag_outlined),
     ];
     NavigationLayout.focusNavbar();
     await tester.pumpAndSettle();
@@ -893,10 +895,29 @@ void main() {
     expect(ort(), '/');
   });
 
+  testWidgets('OK auf der Flagge öffnet das Meldefenster, Zurück fokussiert die Flagge', (tester) async {
+    await _pump(tester);
+    final flagge = Focus.of(tester.element(find.byIcon(Icons.flag_outlined)));
+    Focus.of(tester.element(find.byIcon(Icons.settings_rounded))).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(flagge.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.text('Problem melden'), findsOneWidget);
+    expect(find.text('Deine Meldungen'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Deine Meldungen'), findsNothing);
+    expect(flagge.hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('Moonfin zeigt seine eigenen Toolbar-Knöpfe', (tester) async {
     ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
     await _pump(tester);
     expect(find.byKey(const ValueKey('toolbar_shuffle')), findsOneWidget);
+    expect(find.byIcon(Icons.flag_outlined), findsNothing);
     expect(find.text('Startseite'), findsNothing);
   });
 

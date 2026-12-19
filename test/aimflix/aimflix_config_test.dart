@@ -5,7 +5,7 @@ import 'package:moonfin/aimflix/aimflix_config.dart';
 void main() {
   group('aimflixServerUrl', () {
     test('ohne Override gilt der feste aimflix-Server', () {
-      expect(aimflixServerUrl(override: ''), 'https://jellyfin.xdaimboz.de');
+      expect(aimflixServerUrl(override: ''), 'https://watch.xdaimboz.de');
     });
 
     test('Override wird ohne Schraegstrich am Ende uebernommen', () {
@@ -18,7 +18,7 @@ void main() {
     test('Override ohne http(s) faellt auf den festen Server zurueck', () {
       expect(
         aimflixServerUrl(override: 'kaputt'),
-        'https://jellyfin.xdaimboz.de',
+        'https://watch.xdaimboz.de',
       );
     });
 
@@ -28,6 +28,19 @@ void main() {
         'https://192.0.2.10:8920',
       );
     });
+  });
+
+  test('Umzug erkennt den alten Server auch bei ungültigem Override', () {
+    for (final wert in ['', 'kaputt']) {
+      expect(aimflixServerAltUrl(override: wert), 'https://jellyfin.xdaimboz.de');
+    }
+  });
+
+  test('AIMFLIX_SERVER_ALT akzeptiert eine eigene Testadresse', () {
+    expect(
+      aimflixServerAltUrl(override: '  http://192.0.2.9:8096/test///  '),
+      'http://192.0.2.9:8096/test',
+    );
   });
 
   test('die aimflix-Sprache ist Deutsch', () {

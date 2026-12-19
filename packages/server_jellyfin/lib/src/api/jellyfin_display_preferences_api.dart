@@ -15,6 +15,15 @@ class JellyfinDisplayPreferencesApi implements DisplayPreferencesApi {
         await _dio.get('/DisplayPreferences/$id', queryParameters: {
       'client': client ?? 'moonfin',
     });
+    // aimflix: Löschmarken aus dem Web sind keine Strings für den Moonfin-Decoder.
+    if (id == 'aimflix-melden' && client == 'aimflix') {
+      final json = response.data as Map<String, dynamic>;
+      final prefs = json['CustomPrefs'];
+      if (prefs is Map<String, dynamic> && prefs.containsValue(null)) {
+        final werte = {...prefs}..removeWhere((_, wert) => wert == null);
+        return DisplayPreferences.fromJson({...json, 'CustomPrefs': werte});
+      }
+    }
     return DisplayPreferences.fromJson(response.data as Map<String, dynamic>);
   }
 

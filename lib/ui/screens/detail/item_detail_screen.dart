@@ -7638,6 +7638,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
         ),
       if (seerr != null &&
           seerr.canReportIssue &&
+          !aimflixThemeAktiv && // aimflix: eigenes „Problem melden“ (Flagge) statt Seerr-Meldung
           shows(DetailButton.seerrReportIssue))
         DetailButton.seerrReportIssue: _DetailActionButton(
           label: l10n.reportIssue,

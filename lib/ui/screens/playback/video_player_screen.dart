@@ -23,6 +23,7 @@ import 'package:volume_controller/volume_controller.dart';
 import 'package:window_manager/window_manager.dart';
 
 // aimflix: Den OSD-Verlauf passend zum aktiven Theme auswählen.
+import '../../../aimflix/aimflix_melden_wiedergabe.dart'; // aimflix: Problem melden
 import '../../../aimflix/aimflix_naechste_folge.dart'; // aimflix: Folgekarte
 import '../../../aimflix/aimflix_noch_da.dart'; // aimflix: Wiedergabepause
 import '../../../aimflix/aimflix_player.dart';
@@ -1048,7 +1049,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         );
       }
     }
+    // aimflix: Bei einem Titelwechsel kann auch der zuständige Client wechseln.
+    void meldeWiedergabe(bool spielt) {
+      if (!aimflixThemeAktiv || _isStopping) return;
+      aimflixMeldeWiedergabe.spielstatus(_clientForQueueItem(_queue.currentItem), spielt);
+    }
+
     _queueSub = _queue.queueChangedStream.listen((_) {
+      meldeWiedergabe(_state.isPlaying); // aimflix: aktueller Titel
       _closeEpisodeBrowser();
       _loadSegmentsForCurrentItem();
       unawaited(_loadNextAirDate());
@@ -1097,11 +1105,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         PlatformDetection.isIOS;
 
     _displayPlaying = _state.isPlaying;
+    meldeWiedergabe(_displayPlaying); // aimflix: auch bei bereits laufendem Film
     _subtitleLoadingSub = _state.subtitleLoadingStream.listen(
       _onSubtitleLoadingChanged,
     );
     _onSubtitleLoadingChanged(_state.isSubtitleLoading);
     _playingSub = _state.playingStream.listen((playing) {
+      meldeWiedergabe(playing); // aimflix: bei Pause aussetzen
       _updateDisplayPlaying(playing);
       _syncCinemaSkip();
       // The hide timer passes over a player that hasn't started yet, so a
@@ -1158,6 +1168,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   @override
   void dispose() {
+    aimflixMeldeWiedergabe.stoppen(); // aimflix: Timer und ausstehende Sitzungsabfrage beenden
     if (kIsWeb) unawaited(BrowserContextMenu.enableContextMenu());
     _cancelPopAfterBackKeyUp?.call();
     _trickplayLoadGeneration++;
@@ -1391,6 +1402,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
     _lastPlaybackErrorAt = now;
     _lastPlaybackErrorMessage = normalized;
+    if (aimflixThemeAktiv) aimflixMeldeWiedergabe.merkeFehler(normalized); // aimflix: nur angezeigte Wiedergabefehler
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(normalized)));
@@ -2981,6 +2993,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// then reports its end, so the server counts it played.
   Future<void> _exitPlayback({bool finished = false}) async {
     if (_isStopping) return;
+    aimflixMeldeWiedergabe.stoppen(); // aimflix: vor dem asynchronen Beenden
     // A group or remote can move the queue during the awaits below, and only
     // the item exiting now counts as finished.
     final exitingItem = _queue.currentItem;

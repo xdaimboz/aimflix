@@ -27,6 +27,8 @@ import '../util/playback_time_label.dart';
 import 'aimflix_abschied.dart';
 import 'aimflix_detail_abschnitte.dart';
 import 'aimflix_formate.dart';
+import 'aimflix_melden.dart';
+import 'aimflix_melden_regeln.dart' show titelAusItem;
 import 'aimflix_theme.dart';
 
 bool aimflixDetailFuer(String? type) => const {
@@ -96,6 +98,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
   final _audioFocus = FocusNode();
   final _subtitleFocus = FocusNode();
   final _versionFocus = FocusNode();
+  final _meldenFocus = FocusNode();
   final _sections = GlobalKey<AimflixDetailAbschnitteState>();
   // Die Knopfleiste nimmt einen FocusNode als Ziel. Der Abschnitt bestimmt
   // erst beim Tastendruck, welche seiner geladenen Reihen Fokus annimmt.
@@ -113,6 +116,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     _audioFocus.dispose();
     _subtitleFocus.dispose();
     _versionFocus.dispose();
+    _meldenFocus.dispose();
     _sectionEntry.dispose();
     _playFocus.dispose();
     super.dispose();
@@ -312,6 +316,8 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     required FocusNode? downTarget,
     required String? version,
   }) {
+    final titel = titelAusItem(item.rawData);
+    final rechts = version != null ? _versionFocus : (titel != null ? _meldenFocus : null);
     final buttons = CustomPaint(
       foregroundPainter: _Aktionsrahmen(_actions),
       child: DetailActionButtons(
@@ -330,7 +336,7 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
           _enterSections();
           return KeyEventResult.handled;
         },
-        onArrowRightAtEnd: version == null ? null : _versionFocus.requestFocus,
+        onArrowRightAtEnd: rechts?.requestFocus,
         autoPlay: widget.autoPlay,
         actionsExpanded: widget.actionsExpanded,
         onActionsExpandedChanged: widget.onActionsExpandedChanged,
@@ -342,34 +348,86 @@ class _AimflixDetailContentState extends State<AimflixDetailContent> {
     );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 16 * scale),
-      child: version == null
+      child: rechts == null
           ? buttons
           : Row(children: [
               Expanded(child: buttons),
-              SizedBox(width: 8 * scale),
-              FocusableWrapper(
-                focusNode: _versionFocus,
-                autoScroll: true,
-                disableScale: true,
-                enableLongPress: false,
-                focusColor: aimflixThemeSpec.borders.focusBorder.color,
-                borderRadius: aimflixThemeSpec.borders.cardRadius.topLeft.x,
-                onSelect: () =>
-                    _actions.currentState?.openTrackPicker(DetailButton.version),
-                onNavigateLeft: () {
-                  if (!_versionFocus.focusInDirection(TraversalDirection.left)) _play.requestFocus();
-                },
-                onNavigateUp: NavigationLayout.focusNavbar,
-                onNavigateDown: downTarget == null ? _enterSections : () {
-                  _vorSpur = _versionFocus;
-                  downTarget.requestFocus();
-                },
-                semanticLabel: '${AppLocalizations.of(context).version} $version',
-                child: Padding(
-                  padding: EdgeInsets.all(8 * scale),
-                  child: Text(AppLocalizations.of(context).version),
+              if (version != null) ...[
+                SizedBox(width: 8 * scale),
+                FocusableWrapper(
+                  focusNode: _versionFocus,
+                  autoScroll: true,
+                  disableScale: true,
+                  enableLongPress: false,
+                  focusColor: aimflixThemeSpec.borders.focusBorder.color,
+                  borderRadius: aimflixThemeSpec.borders.cardRadius.topLeft.x,
+                  onSelect: () =>
+                      _actions.currentState?.openTrackPicker(DetailButton.version),
+                  onNavigateLeft: () {
+                    if (!_versionFocus.focusInDirection(TraversalDirection.left)) _play.requestFocus();
+                  },
+                  onNavigateRight: titel == null ? null : _meldenFocus.requestFocus,
+                  onNavigateUp: NavigationLayout.focusNavbar,
+                  onNavigateDown: downTarget == null ? _enterSections : () {
+                    _vorSpur = _versionFocus;
+                    downTarget.requestFocus();
+                  },
+                  semanticLabel: '${AppLocalizations.of(context).version} $version',
+                  child: Padding(
+                    padding: EdgeInsets.all(8 * scale),
+                    child: Text(AppLocalizations.of(context).version),
+                  ),
                 ),
-              ),
+              ],
+              if (titel != null) ...[
+                SizedBox(width: 8 * scale),
+                FocusableWrapper(
+                  focusNode: _meldenFocus,
+                  autoScroll: true,
+                  enableLongPress: false,
+                  suppressFocusGlow: true,
+                  focusColor: Colors.white,
+                  borderRadius: 30,
+                  semanticLabel: aimflixMeldenTitel,
+                  onSelect: () => zeigeAimflixMeldenDialog(context, titel: {...titel, 'id': item.id}),
+                  onNavigateLeft: version != null ? _versionFocus.requestFocus : () {
+                    if (!_meldenFocus.focusInDirection(TraversalDirection.left)) _play.requestFocus();
+                  },
+                  onNavigateRight: () {},
+                  onNavigateUp: NavigationLayout.focusNavbar,
+                  onNavigateDown: downTarget == null ? _enterSections : () {
+                    _vorSpur = _meldenFocus;
+                    downTarget.requestFocus();
+                  },
+                  child: ListenableBuilder(
+                    listenable: _meldenFocus,
+                    builder: (_, _) => Stack(clipBehavior: Clip.none, children: [
+                      Container(
+                        width: 60, height: 60,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _meldenFocus.hasFocus ? const Color(0x52FFFFFF) : Colors.transparent,
+                        ),
+                        child: const Icon(Icons.flag_outlined, size: 25, color: Colors.white),
+                      ),
+                      if (_meldenFocus.hasFocus)
+                        Positioned(
+                          right: 0, bottom: 68,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: aimflixThemeSpec.colors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                              child: Text(aimflixMeldenTitel, style: TextStyle(fontSize: 14)),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+              ],
             ]),
     );
   }

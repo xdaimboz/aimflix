@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:server_core/server_core.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../aimflix/aimflix_config.dart' show kAimflix; // aimflix: fester Server
+import '../../aimflix/aimflix_server_start.dart'; // aimflix: Adressumzug
 import '../../data/services/client_certificate_service.dart';
 import '../../data/services/media_server_client_factory.dart';
 import '../../util/server_url.dart';
@@ -85,6 +87,8 @@ class ServerRepository {
       seenEndpoints[endpointKey] = normalizedServer.id;
       _servers.add(normalizedServer);
     }
+    // aimflix: Auch die automatische Anmeldung prüft das Token schon vor der Serverauswahl.
+    if (kAimflix) await aimflixEnsureServer(this, nurGespeicherte: true);
   }
 
   Server? getServer(String serverId) {
